@@ -17,11 +17,24 @@ MAX_INT: Final[int] = 0x7FFF_FFFF
 class RvUnaryOp(Enum):
     NEG = auto()
     SNEZ = auto()
+    # stage 1
+    NOT = auto()
+    SEQZ = auto()
 
 @unique
 class RvBinaryOp(Enum):
     ADD = auto()
     OR = auto()
+    # stage 1 
+    ADDI = auto()
+    SUB = auto()
+    MUL = auto()
+    DIV = auto()
+    REM = auto()
+    NE = auto()
+    SLT = auto()
+    SGT = auto()
+    AND= auto()
 
 class Riscv:
 

@@ -160,7 +160,11 @@ class TACGen():
         """
         1. Set the 'val' attribute of ident as the temp variable of the 'symbol' attribute of ident.
         """
-        raise NotImplementedError
+        # stage 2
+        # set the temp of symbol to val for ident
+        ident.setattr("val", ident.getattr("symbol").temp)
+        return
+        # raise NotImplementedError
 
     def visitDeclaration(self, decl: Declaration, mv: TACFuncEmitter) -> None:
         """
@@ -168,6 +172,12 @@ class TACGen():
         2. Use mv.freshTemp to get a new temp variable for this symbol.
         3. If the declaration has an initial value, use mv.emitAssignment to set it.
         """
+        # stage 2
+        decl.getattr("symbol").temp = mv.freshTemp()
+        if decl.init_expr is not NULL:
+            decl.init_expr.accept(self, mv)
+            mv.emitAssignment(decl.getattr("symbol").temp, decl.init_expr.getattr("val"))
+        return
         raise NotImplementedError
 
     def visitAssignment(self, expr: Assignment, mv: TACFuncEmitter) -> None:
@@ -176,7 +186,13 @@ class TACGen():
         2. Use mv.emitAssignment to emit an assignment instruction.
         3. Set the 'val' attribute of expr as the value of assignment instruction.
         """
-        raise NotImplementedError
+        # stage 2
+        expr.lhs.accept(self, mv)
+        expr.rhs.accept(self, mv)
+        temp = mv.emitAssignment(expr.lhs.getattr("symbol").temp, expr.rhs.getattr("val"))
+        expr.setattr("val", temp)
+        return
+        # raise NotImplementedError
 
     def visitIf(self, stmt: If, mv: TACFuncEmitter) -> None:
         stmt.cond.accept(self, mv)
@@ -222,6 +238,9 @@ class TACGen():
         op = {
             node.UnaryOp.Neg: tacop.TacUnaryOp.NEG,
             # You can add unary operations here.
+            # stage 1
+            node.UnaryOp.BitNot: tacop.TacUnaryOp.BitNot, # ~
+            node.UnaryOp.LogicNot: tacop.TacUnaryOp.LogicNot, # !
         }[expr.op]
         expr.setattr("val", mv.emitUnary(op, expr.operand.getattr("val")))
 
@@ -233,6 +252,19 @@ class TACGen():
             node.BinaryOp.Add: tacop.TacBinaryOp.ADD,
             node.BinaryOp.LogicOr: tacop.TacBinaryOp.LOR,
             # You can add binary operations here.
+            # stage 1
+            node.BinaryOp.Sub: tacop.TacBinaryOp.SUB, # -
+            node.BinaryOp.Mul: tacop.TacBinaryOp.MUL, # *
+            node.BinaryOp.Div: tacop.TacBinaryOp.DIV, # / 
+            node.BinaryOp.Mod: tacop.TacBinaryOp.MOD, # %
+            node.BinaryOp.LogicOr: tacop.TacBinaryOp.LOR,
+            node.BinaryOp.LogicAnd: tacop.TacBinaryOp.LAnd,
+            node.BinaryOp.EQ: tacop.TacBinaryOp.EQ, # ==
+            node.BinaryOp.NE: tacop.TacBinaryOp.NE, # !=
+            node.BinaryOp.LT: tacop.TacBinaryOp.LT, # <
+            node.BinaryOp.GT: tacop.TacBinaryOp.GT, # >
+            node.BinaryOp.LE: tacop.TacBinaryOp.LE, # <=
+            node.BinaryOp.GE: tacop.TacBinaryOp.GE, # >= 
         }[expr.op]
         expr.setattr(
             "val", mv.emitBinary(op, expr.lhs.getattr("val"), expr.rhs.getattr("val"))
