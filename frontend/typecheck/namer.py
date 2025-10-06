@@ -97,7 +97,7 @@ class Namer(Visitor[Scope, None]):
         """
         # stage 2
         if ctx.lookup(decl.ident.value) is not None:# if the variable has been declared
-            raise DecafDeclConflictError 
+            raise DecafDeclConflictError(decl.ident.value)
         decl_var = VarSymbol(decl.ident.value, decl.var_t, False)
         ctx.declare(decl_var) # 将变量加入符号表
         
