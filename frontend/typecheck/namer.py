@@ -95,13 +95,32 @@ class Namer(Visitor[Scope, None]):
         3. Set the 'symbol' attribute of decl.
         4. If there is an initial value, visit it.
         """
-        raise NotImplementedError
+        # stage 2
+        if ctx.lookup(decl.ident.value) is not None:# if the variable has been declared
+            raise DecafDeclConflictError 
+        decl_var = VarSymbol(decl.ident.value, decl.var_t, False)
+        ctx.declare(decl_var) # 将变量加入符号表
+        
+        decl.setattr('symbol', decl_var) # 设置symbol属性
+        if decl.init_expr is not None:
+            decl.init_expr.accept(self, ctx) # 访问初始化表达式
+        return
+        # raise NotImplementedError
 
     def visitAssignment(self, expr: Assignment, ctx: Scope) -> None:
         """
         1. Refer to the implementation of visitBinary.
         """
-        raise NotImplementedError
+        # stage 2
+        symbol = ctx.lookup(expr.lhs.value)
+        if symbol is None:
+            raise DecafUndefinedVarError(expr.lhs.value) # 未定义变量
+        
+        expr.lhs.setattr('symbol', symbol) # 设置symbol属性
+        self.visitBinary(expr, ctx) # 访问二元表达式
+        return 
+
+        # raise NotImplementedError
 
     def visitUnary(self, expr: Unary, ctx: Scope) -> None:
         expr.operand.accept(self, ctx)
@@ -122,7 +141,15 @@ class Namer(Visitor[Scope, None]):
         2. If it has not been declared, raise a DecafUndefinedVarError.
         3. Set the 'symbol' attribute of ident.
         """
-        raise NotImplementedError
+        # stage 2
+        symbol = ctx.lookup(ident.value) # lookup the symbol for the identifier
+        
+        if symbol is None: # if the symbol is not found
+            raise DecafUndefinedVarError(ident.value)
+        
+        ident.setattr('symbol', symbol)
+        return 
+        # raise NotImplementedError
 
     def visitIntLiteral(self, expr: IntLiteral, ctx: Scope) -> None:
         value = expr.value
