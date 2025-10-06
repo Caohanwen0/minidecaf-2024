@@ -15,9 +15,14 @@ class CFG:
         self.edges = edges
 
         self.links = []
+        # stage 2 # step 6
+        self.reachability = []
+        reachable = [0]
 
         for i in range(len(nodes)):
             self.links.append((set(), set()))
+            # stage 2 # step 6
+            self.reachability.append(False)
 
         for (u, v) in edges:
             self.links[u][1].add(v)
@@ -27,6 +32,19 @@ class CFG:
         You can start from basic block 0 and do a DFS traversal of the CFG
         to find all the reachable basic blocks.
         """
+        
+        # stage 2 # stage 6
+        # use an loop for dfs traversal
+        while True:
+            if not reachable:
+                break
+            bk = reachable.pop()
+            self.reachability[bk] = True
+            
+            for succ in self.getSucc(bk):
+                if not self.reachability[succ]:
+                    self.reachability[succ] = True
+                    reachable.append(succ)
 
     def getBlock(self, id):
         return self.nodes[id]
@@ -45,3 +63,6 @@ class CFG:
 
     def iterator(self):
         return iter(self.nodes)
+
+    def reachable(self, id):
+        return self.reachability[id]    
