@@ -234,7 +234,6 @@ class TACGen():
         
     # stage 3
     # for loop
-    
     def visitFor(self, stmt: For, mv: TACFuncEmitter) -> None:
         '''
         1. Emit the initialization code.
@@ -265,6 +264,20 @@ class TACGen():
         mv.emitLabel(breakLabel)
         mv.closeLoop()
 
+    # stage 3
+    def visitContinue(self, stmt: Continue, mv: TACFuncEmitter) -> None:
+        """
+        The 'continue' statement jumps to the current loop's continue label.
+        """
+        mv.emitBranch(mv.getContinueLabel())
+        
+    # stage 3
+    def visitNULL(self, nullNode: NULL, mv: TACFuncEmitter) -> None:
+        """
+        NULL node represents an empty statement or expression.
+        It produces no TAC code.
+        """
+        return
 
     def visitUnary(self, expr: Unary, mv: TACFuncEmitter) -> None:
         expr.operand.accept(self, mv)
