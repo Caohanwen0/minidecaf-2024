@@ -96,13 +96,13 @@ class RiscvAsmEmitter():
             if instr.op == TacBinaryOp.LOR:
                 self.seq.append(Riscv.Binary(RvBinaryOp.OR, instr.dst, instr.lhs, instr.rhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.LE:
+            elif instr.op == TacBinaryOp.LEQ:
                 self.seq.append(Riscv.Binary(RvBinaryOp.SGT, instr.dst, instr.lhs,instr.rhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.GE:
+            elif instr.op == TacBinaryOp.GEQ:
                 self.seq.append(Riscv.Binary(RvBinaryOp.SLT, instr.dst, instr.lhs,instr.rhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.NE:
+            elif instr.op == TacBinaryOp.NEQ:
                 self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, instr.lhs,instr.rhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
             elif instr.op == TacBinaryOp.LOR:
@@ -113,7 +113,7 @@ class RiscvAsmEmitter():
                 self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst,Riscv.ZERO, instr.dst))
                 self.seq.append(Riscv.Binary(RvBinaryOp.AND, instr.dst, instr.dst, instr.rhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.EQ:
+            elif instr.op == TacBinaryOp.EQU:
                 self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, instr.rhs, instr.lhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
             else:
@@ -126,8 +126,8 @@ class RiscvAsmEmitter():
                     TacBinaryOp.DIV: RvBinaryOp.DIV,
                     TacBinaryOp.MOD: RvBinaryOp.REM,
                     
-                    TacBinaryOp.LT: RvBinaryOp.SLT,
-                    TacBinaryOp.GT: RvBinaryOp.SGT,
+                    TacBinaryOp.SLT: RvBinaryOp.SLT,
+                    TacBinaryOp.SGT: RvBinaryOp.SGT,
                 }[instr.op]
                 self.seq.append(Riscv.Binary(op, instr.dst, instr.lhs, instr.rhs))
 
