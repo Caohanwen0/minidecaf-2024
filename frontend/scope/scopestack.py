@@ -16,7 +16,7 @@ class ScopeStack:
         # stage 3
         self.loopCount = 0 # record the number of loops ("for" and "while" statements)
 
-    def open(self, scope: Scope) -> None:
+    def open(self) -> None:
         if len(self.scopeStack) >= self.scopeCount:
             raise ScopeOverflowError()
         else:

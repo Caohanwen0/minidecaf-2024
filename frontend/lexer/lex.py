@@ -24,7 +24,6 @@ reserved = {
 }
 
 t_Semi = ";"
-t_Comma = ","   # stage 3: adding comma token
 t_LParen = "("
 t_RParen = ")"
 t_LBrace = "{"

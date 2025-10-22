@@ -51,7 +51,7 @@ class Namer(Visitor[ScopeStack, None]):
         '''
         # stage 2 # step 6
         assert isinstance(ctx, ScopeStack), "ctx is not a ScopeStack"
-        ctx.open(Scope(ScopeKind.LOCAL))
+        ctx.open() # stage 3
         for child in block:
             child.accept(self, ctx)
         # stage 2 # step 6
@@ -61,7 +61,7 @@ class Namer(Visitor[ScopeStack, None]):
         stmt.expr.accept(self, ctx)
 
     # stage 3
-    def visitFor(self, stmt: For, ctx: Scope) -> None:
+    def visitFor(self, stmt: For, ctx: ScopeStack) -> None:
         """
         1. Open a local scope for stmt.init.
         2. Visit stmt.init, stmt.cond, stmt.update.

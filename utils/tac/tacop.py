@@ -35,12 +35,14 @@ class TacBinaryOp(Enum):
     MUL = auto()
     DIV = auto()
     MOD = auto()
-    EQ = auto()
-    NE = auto()
-    LT = auto()
-    GT = auto()
-    LE = auto()
-    GE = auto()
+    EQU = auto()
+    NEQ = auto()
+    SLT = auto()
+    LEQ = auto()   # <=
+    SGT = auto()   
+    GEQ = auto()   # >=
+    AND = auto()   
+    OR = auto()    
 
 # Kinds of branching with conditions.
 @unique

@@ -293,12 +293,12 @@ class TACGen():
             node.BinaryOp.Mod: tacop.TacBinaryOp.MOD, # %
             node.BinaryOp.LogicOr: tacop.TacBinaryOp.LOR,
             node.BinaryOp.LogicAnd: tacop.TacBinaryOp.LAnd,
-            node.BinaryOp.EQ: tacop.TacBinaryOp.EQ, # ==
-            node.BinaryOp.NE: tacop.TacBinaryOp.NE, # !=
-            node.BinaryOp.LT: tacop.TacBinaryOp.LT, # <
-            node.BinaryOp.GT: tacop.TacBinaryOp.GT, # >
-            node.BinaryOp.LE: tacop.TacBinaryOp.LE, # <=
-            node.BinaryOp.GE: tacop.TacBinaryOp.GE, # >= 
+            node.BinaryOp.EQ: tacop.TacBinaryOp.EQU, # ==
+            node.BinaryOp.NE: tacop.TacBinaryOp.NEQ, # !=
+            node.BinaryOp.LT: tacop.TacBinaryOp.SLT, # <
+            node.BinaryOp.GT: tacop.TacBinaryOp.SGT, # >
+            node.BinaryOp.LE: tacop.TacBinaryOp.LEQ, # <=
+            node.BinaryOp.GE: tacop.TacBinaryOp.GEQ, # >= 
         }[expr.op]
         expr.setattr(
             "val", mv.emitBinary(op, expr.lhs.getattr("val"), expr.rhs.getattr("val"))
