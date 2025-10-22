@@ -60,15 +60,25 @@ class Namer(Visitor[ScopeStack, None]):
     def visitReturn(self, stmt: Return, ctx: ScopeStack) -> None:
         stmt.expr.accept(self, ctx)
 
-    """
+    # stage 3
     def visitFor(self, stmt: For, ctx: Scope) -> None:
-
-    1. Open a local scope for stmt.init.
-    2. Visit stmt.init, stmt.cond, stmt.update.
-    3. Open a loop in ctx (for validity checking of break/continue)
-    4. Visit body of the loop.
-    5. Close the loop and the local scope.
-    """
+        """
+        1. Open a local scope for stmt.init.
+        2. Visit stmt.init, stmt.cond, stmt.update.
+        3. Open a loop in ctx (for validity checking of break/continue)
+        4. Visit body of the loop.
+        5. Close the loop and the local scope.
+        """
+        ctx.open()
+        stmt.init.accept(self, ctx)
+        stmt.cond.accept(self, ctx)
+        stmt.update.accept(self, ctx)
+        #! check the validity of `Break` or `Continue`
+        # stage 3 step 8
+        ctx.enterLoop()
+        stmt.body.accept(self, ctx)
+        ctx.exitLoop()
+        ctx.close()
 
     def visitIf(self, stmt: If, ctx: ScopeStack) -> None:
         stmt.cond.accept(self, ctx)
@@ -79,8 +89,12 @@ class Namer(Visitor[ScopeStack, None]):
             stmt.otherwise.accept(self, ctx)
 
     def visitWhile(self, stmt: While, ctx: ScopeStack) -> None:
+        # stage 3
+        # add looping counting 
         stmt.cond.accept(self, ctx)
+        ctx.enterLoop()
         stmt.body.accept(self, ctx)
+        ctx.exitLoop()
 
     def visitBreak(self, stmt: Break, ctx: ScopeStack) -> None:
         """
@@ -90,13 +104,19 @@ class Namer(Visitor[ScopeStack, None]):
         if not in a loop:
             raise DecafBreakOutsideLoopError()
         """
-        raise NotImplementedError
+        # stage 3
+        if not ctx.insideLoop(): # if not in a loop#
+            raise DecafBreakOutsideLoopError()
+        ctx.exitLoop() # loop counting -1
+        # raise NotImplementedError
 
-    """
+    # stage 3
     def visitContinue(self, stmt: Continue, ctx: ScopeStack) -> None:
-    
-    1. Refer to the implementation of visitBreak.
-    """
+        """
+        1. Refer to the implementation of visitBreak.
+        """
+        if not ctx.insideLoop():
+            raise DecafContinueOutsideLoopError()
 
     def visitDeclaration(self, decl: Declaration, ctx: ScopeStack) -> None:
         """
@@ -106,8 +126,9 @@ class Namer(Visitor[ScopeStack, None]):
         4. If there is an initial value, visit it.
         """
         # stage 2 # step 6
-        if ctx.lookup(decl.ident.value) is not None:# if the variable has been declared
+        if ctx.lookup(decl.ident.value) is not None: # if the variable has been declared
             raise DecafDeclConflictError(decl.ident.value)
+        
         decl_var = VarSymbol(decl.ident.value, decl.var_t, ctx.isGlobalScope()) # create a new VarSymbol
         
         if ctx.isGlobalScope(): # if in the global scope
@@ -129,7 +150,7 @@ class Namer(Visitor[ScopeStack, None]):
         """
         1. Refer to the implementation of visitBinary.
         """
-        # stage 2 # step6
+        # stage 2 # step 6
         value = expr.lhs.value
         symbol = ctx.lookupOverStack(value) # lookup the symbol for the identifier
         if symbol is None:
@@ -152,7 +173,13 @@ class Namer(Visitor[ScopeStack, None]):
         """
         1. Refer to the implementation of visitBinary.
         """
-        raise NotImplementedError
+        # stage 3
+        # step 7
+        expr.cond.accept(self, ctx)
+        expr.then.accept(self, ctx)
+        expr.otherwise.accept(self, ctx)
+        # raise NotImplementedError
+        expr.setattr('type', INT)
 
     def visitIdentifier(self, ident: Identifier, ctx: ScopeStack) -> None:
         """

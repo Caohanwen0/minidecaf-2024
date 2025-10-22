@@ -12,12 +12,15 @@ class ScopeStack:
         self.globalScope = globalScope
         self.scopeStack = [globalScope]
         self.scopeCount = 512 # the temporary scope count
+        
+        # stage 3
+        self.loopCount = 0 # record the number of loops ("for" and "while" statements)
 
     def open(self, scope: Scope) -> None:
         if len(self.scopeStack) >= self.scopeCount:
             raise ScopeOverflowError()
         else:
-            self.scopeStack.append(scope)
+            self.scopeStack.append(Scope(ScopeKind.LOCAL))
             
     def close(self) -> None:   
         self.scopeStack.pop()
@@ -44,6 +47,14 @@ class ScopeStack:
                 return scope.get(name)
         return None
     
-    
+    # stage 3
+    def enterLoop(self) -> None:
+        self.loopCount += 1
+        
+    def exitLoop(self) -> None:
+        self.loopCount -= 1
+        
+    def insideLoop(self) -> None:
+        return self.loopCount
     
     

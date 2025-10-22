@@ -11,6 +11,7 @@ Refer to https://www.dabeaz.com/ply/ply.html for more details.
 """
 
 # Reserved keywords
+# stage 3: adding "for" and "continue" keyword to the reserved list
 reserved = {
     "return": "Return",
     "int": "Int",
@@ -18,10 +19,12 @@ reserved = {
     "else": "Else",
     "while": "While",
     "break": "Break",
+    "for": "For",
+    "continue": "Continue",
 }
 
 t_Semi = ";"
-
+t_Comma = ","   # stage 3: adding comma token
 t_LParen = "("
 t_RParen = ")"
 t_LBrace = "{"

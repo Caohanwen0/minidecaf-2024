@@ -231,6 +231,40 @@ class TACGen():
         mv.emitBranch(beginLabel)
         mv.emitLabel(breakLabel)
         mv.closeLoop()
+        
+    # stage 3
+    # for loop
+    
+    def visitFor(self, stmt: For, mv: TACFuncEmitter) -> None:
+        '''
+        1. Emit the initialization code.
+        2. Emit the begin label.
+        3. If the condition is not NULL, emit the condition code and jump to the break label if the condition is false.
+        4. Emit the body code.
+        5. Emit the update code.
+        6. Jump to the begin label.
+        
+        Note that stmt.cond may be NULL, which means an infinite loop. Need the BEQ instruction to jump to the break label.
+        '''
+        beginLabel = mv.freshLabel() 
+        loopLabel = mv.freshLabel()
+        breakLabel = mv.freshLabel()
+        stmt.init.accept(self, mv)
+        
+        mv.openLoop(breakLabel, loopLabel)
+        mv.emitLabel(beginLabel)
+        
+        if stmt.cond: # if the statement is null
+            stmt.cond.accept(self, mv)
+            mv.emitCondBranch(tacop.CondBranchOp.BEQ, stmt.cond.getattr("val"), breakLabel)
+
+        stmt.body.accept(self, mv)
+        mv.emitLabel(loopLabel)
+        stmt.update.accept(self, mv)
+        mv.emitBranch(beginLabel)
+        mv.emitLabel(breakLabel)
+        mv.closeLoop()
+
 
     def visitUnary(self, expr: Unary, mv: TACFuncEmitter) -> None:
         expr.operand.accept(self, mv)
@@ -274,7 +308,24 @@ class TACGen():
         """
         1. Refer to the implementation of visitIf and visitBinary.
         """
-        raise NotImplementedError
+        # stage 3
+        # step 7
+        expr.cond.accept(self, mv)
+        skipLabel = mv.freshLabel()
+        exitLabel = mv.freshLabel()
+        exprVal = expr.cond.getattr("val")
+        mv.emitCondBranch(tacop.CondBranchOp.BEQ, exprVal, skipLabel)
+        expr.then.accept(self, mv)
+        mv.emitAssignment(exprVal, expr.then.getattr("val")) 
+        mv.emitBranch(exitLabel)
+        mv.emitLabel(skipLabel)
+        expr.otherwise.accept(self, mv)
+        mv.emitAssignment(exprVal, expr.otherwise.getattr("val"))
+        mv.emitLabel(exitLabel)
+        expr.setattr("val", exprVal)
+        
+        # raise NotImplementedError
+
 
     def visitIntLiteral(self, expr: IntLiteral, mv: TACFuncEmitter) -> None:
         expr.setattr("val", mv.emitLoad(expr.value))
