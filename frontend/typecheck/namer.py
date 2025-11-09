@@ -22,7 +22,8 @@ syntax tree and store them in symbol tables (i.e. scopes).
 
 class Namer(Visitor[ScopeStack, None]):
     def __init__(self) -> None:
-        pass
+        self.arrays = {}
+        self.p_arrays = []
 
     # Entry of this phase
     def transform(self, program: Program) -> Program:
@@ -38,7 +39,8 @@ class Namer(Visitor[ScopeStack, None]):
         if not program.hasMainFunc():
             raise DecafNoMainFuncError()
 
-        for func in program.functions().values():
+        # for func in program.functions().values():
+        for func in program.children:
             func.accept(self, ctx)
 
     def visitFunction(self, func: Function, ctx: ScopeStack) -> None:

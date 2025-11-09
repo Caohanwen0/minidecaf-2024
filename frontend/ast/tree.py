@@ -50,7 +50,7 @@ class Program(ListNode[Union["Function", "Declaration"]]): # stage 4
     AST root. It should have only one children before step9.
     """
 
-    def __init__(self, *children: Function) -> None:
+    def __init__(self, *children: Union[Function, Declaration]) -> None:
         super().__init__("program", list(children))
 
     def functions(self) -> dict[str, Function]:
@@ -58,6 +58,7 @@ class Program(ListNode[Union["Function", "Declaration"]]): # stage 4
 
     def globalVars(self) -> dict[str, int]: # stage 5
         return {decl.ident.value: decl for decl in self if isinstance(decl, Declaration)}
+
     def hasMainFunc(self) -> bool:
         return "main" in self.functions()
 
