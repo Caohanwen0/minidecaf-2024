@@ -6,6 +6,7 @@ from utils.tac.reg import Reg
 from utils.tac.tacop import InstrKind
 from utils.tac.temp import Temp
 from utils.tac.backendinstr import BackendInstr
+from utils.tac.tacinstr import TACInstr
 
 from enum import Enum, auto, unique
 
@@ -17,6 +18,8 @@ MAX_INT: Final[int] = 0x7FFF_FFFF
 class RvUnaryOp(Enum):
     NEG = auto()
     SNEZ = auto()
+    SLTZ = auto()
+    SGTZ = auto()
     # stage 1
     NOT = auto()
     SEQZ = auto()
@@ -87,7 +90,7 @@ class Riscv:
     FMT_OFFSET = "{}, {}({})"
     # Todo FMT4
 
-    class JumpToEpilogue(BackendInstr):
+    class JumpToEpilogue(TACInstr):
         def __init__(self, label: Label) -> None:
             super().__init__(
                 InstrKind.RET,
@@ -99,7 +102,7 @@ class Riscv:
         def __str__(self) -> str:
             return "j " + str(self.label)
 
-    class RiscvLabel(BackendInstr):
+    class RiscvLabel(TACInstr):
         def __init__(self, label: Label) -> None:
             super().__init__(InstrKind.LABEL, [], [], label)
 
@@ -109,7 +112,7 @@ class Riscv:
         def isLabel(self) -> bool:
             return True
 
-    class LoadImm(BackendInstr):
+    class LoadImm(TACInstr):
         def __init__(self, dst: Temp, value: int) -> None:
             super().__init__(InstrKind.SEQ, [dst], [], None)
             self.value = value
@@ -117,14 +120,14 @@ class Riscv:
         def __str__(self) -> str:
             return "li " + Riscv.FMT2.format(str(self.dsts[0]), self.value)
 
-    class Move(BackendInstr):
+    class Move(TACInstr):
         def __init__(self, dst: Temp, src: Temp) -> None:
             super().__init__(InstrKind.SEQ, [dst], [src], None)
 
         def __str__(self) -> str:
             return "mv " + Riscv.FMT2.format(str(self.dsts[0]), str(self.srcs[0]))
 
-    class Unary(BackendInstr):
+    class Unary(TACInstr):
         def __init__(self, op: RvUnaryOp, dst: Temp, src: Temp) -> None:
             super().__init__(InstrKind.SEQ, [dst], [src], None)
             self.op = op.__str__()[10:].lower()
@@ -134,7 +137,7 @@ class Riscv:
                 str(self.dsts[0]), str(self.srcs[0])
             )
 
-    class Binary(BackendInstr):
+    class Binary(TACInstr):
         def __init__(self, op: RvBinaryOp, dst: Temp, src0: Temp, src1: Temp) -> None:
             super().__init__(InstrKind.SEQ, [dst], [src0, src1], None)
             self.op = op.__str__()[11:].lower()
@@ -143,8 +146,20 @@ class Riscv:
             return "{} ".format(self.op) + Riscv.FMT3.format(
                 str(self.dsts[0]), str(self.srcs[0]), str(self.srcs[1])
             )
-    
-    class Branch(BackendInstr):
+
+    class Call(TACInstr): # stage 4
+        def __init__(self, target: Label) -> None:
+            super().__init__(InstrKind.CALL, [], [], target)
+            self.target = target
+
+        def __str__(self) -> str:
+            return "call " + super(FuncLabel, self.target).__str__()
+
+    class Param(TACInstr): # stage 4
+        def __init__(self, src: Temp) -> None:
+            super().__init__(InstrKind.PARAM, [], [src], None)
+
+    class Branch(TACInstr):
         def __init__(self, cond: Temp, target: Label) -> None:
             super().__init__(InstrKind.COND_JMP, [], [cond], target)
             self.target = target
@@ -152,7 +167,7 @@ class Riscv:
         def __str__(self) -> str:
             return "beq " + Riscv.FMT3.format(str(Riscv.ZERO), str(self.srcs[0]), str(self.target))
 
-    class Jump(BackendInstr):
+    class Jump(TACInstr):
         def __init__(self, target: Label) -> None:
             super().__init__(InstrKind.JMP, [], [], target)
             self.target = target
@@ -160,9 +175,19 @@ class Riscv:
         def __str__(self) -> str:
             return "j " + str(self.target)
 
+    class ImmAdd(TACInstr): # stage 4
+        def __init__(self, dst: Temp, src: Temp, value: int):
+            super().__init__(InstrKind.SEQ, [dst], [src], None)
+            self.value = value
+
+        def __str__(self) -> str:
+            assert -2048 <= self.value <= 2047  # Riscv imm [11:0]
+            return "addi " + Riscv.FMT3.format(
+                str(self.dsts[0]), str(self.srcs[0]), str(self.value)
+            )
     class SPAdd(BackendInstr):
         def __init__(self, offset: int) -> None:
-            super().__init__(InstrKind.SEQ, [], [], None)
+            super().__init__(InstrKind.SEQ, [Riscv.SP], [Riscv.SP], None)
             self.offset = offset
 
         def __str__(self) -> str:
@@ -171,35 +196,78 @@ class Riscv:
                 str(Riscv.SP), str(Riscv.SP), str(self.offset)
             )
 
+    # stage 4
+    class FPAdd(BackendInstr):
+        def __init__(self, offset: int) -> None:
+            super().__init__(InstrKind.SEQ, [Riscv.FP], [Riscv.SP], None)
+            self.offset = offset
+
+        def __str__(self) -> str:
+            assert -2048 <= self.offset <= 2047  # Riscv imm [11:0]
+            return "addi " + Riscv.FMT3.format(
+                str(Riscv.FP), str(Riscv.SP), str(self.offset)
+            )
     class NativeStoreWord(BackendInstr):
         def __init__(self, src: Reg, base: Reg, offset: int) -> None:
-            super().__init__(InstrKind.SEQ, [], [], None)
-            self.src = src
-            self.base = base
+            super().__init__(InstrKind.SEQ, [], [src, base], None)
             self.offset = offset
 
         def __str__(self) -> str:
             assert -2048 <= self.offset <= 2047  # Riscv imm [11:0]
             return "sw " + Riscv.FMT_OFFSET.format(
-                str(self.src), str(self.offset), str(self.base)
+                # str(self.src), str(self.offset), str(self.base)
+                str(self.srcs[0]), str(self.offset), str(self.srcs[1])
             )
 
     class NativeLoadWord(BackendInstr):
         def __init__(self, dst: Reg, base: Reg, offset: int) -> None:
-            super().__init__(InstrKind.SEQ, [], [], None)
-            self.dst = dst
-            self.base = base
+            super().__init__(InstrKind.SEQ, [dst], [base], None)
+            # self.dst = dst
+            # self.base = base
             self.offset = offset
 
         def __str__(self) -> str:
             assert -2048 <= self.offset <= 2047  # Riscv imm [11:0]
             return "lw " + Riscv.FMT_OFFSET.format(
-                str(self.dst), str(self.offset), str(self.base)
+                # str(self.dst), str(self.offset), str(self.base)
+                str(self.dsts[0]), str(self.offset), str(self.srcs[0])
             )
 
     class NativeReturn(BackendInstr):
         def __init__(self) -> None:
-            super().__init__(InstrKind.RET, [], [], None)
+            super().__init__(InstrKind.RET, [Riscv.RA], [], None)
 
         def __str__(self) -> str:
             return "ret"
+        
+    class LoadAddress(TACInstr): # stage 5
+        def __init__(self, symbol: str, dst: Temp) -> None:
+            super().__init__(InstrKind.SEQ, [dst], [], None)
+            self.symbol = symbol
+
+        def __str__(self) -> str:
+            return "la " + Riscv.FMT2.format(
+                str(self.dsts[0]), self.symbol
+            )
+
+    class LoadIntLiteral(TACInstr): # stage 5
+        def __init__(self, dst: Temp, base: Temp, offset: int) -> None:
+            super().__init__(InstrKind.SEQ, [dst], [base], None)
+            self.offset = offset
+
+        def __str__(self) -> str:
+            assert -2048 <= self.offset <= 2047  # Riscv imm [11:0]
+            return "lw " + Riscv.FMT_OFFSET.format(
+                str(self.dsts[0]), str(self.offset), str(self.srcs[0])
+            )
+
+    class StoreIntLiteral(TACInstr):# stage 5
+        def __init__(self, src: Temp, base: Temp, offset: int) -> None:
+            super().__init__(InstrKind.SEQ, [], [src, base], None)
+            self.offset = offset
+
+        def __str__(self) -> str:
+            assert -2048 <= self.offset <= 2047  # Riscv imm [11:0]
+            return "sw " + Riscv.FMT_OFFSET.format(
+                str(self.srcs[0]), str(self.offset), str(self.srcs[1])
+            )

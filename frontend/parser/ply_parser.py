@@ -39,11 +39,21 @@ def p_empty(p: yacc.YaccProduction):
     pass
 
 
-def p_program(p):
+def p_program(p): # stage 4
     """
-    program : function
+    program : program function
+        | program declaration Semi
     """
-    p[0] = Program(p[1])
+    if p[2] is not NULL:
+        p[1].children.append(p[2])
+    p[0] = p[1]
+    
+
+def p_program_empty(p): # stage 4
+    """
+    program : empty
+    """
+    p[0] = Program()
 
 
 def p_type(p):
@@ -55,9 +65,69 @@ def p_type(p):
 
 def p_function_def(p):
     """
-    function : type Identifier LParen RParen LBrace block RBrace
+    function : type Identifier LParen parameter_list RParen LBrace block RBrace
     """
-    p[0] = Function(p[1], p[2], p[6])
+    p[0] = Function(p[1], p[2], p[4], p[7]) # stage 4
+
+
+def p_parameter_list_empty(p): # stage 4
+    """
+    parameter_list : empty
+    """
+    p[0] = ParameterList()
+
+
+def p_parameter_list_single(p): # stage 4
+    """
+    parameter_list : parameter
+    """
+    p[0] = ParameterList()
+    p[0].children.append(p[1])
+
+
+def p_parameter_list(p): # stage 4
+    """
+    parameter_list : parameter_list Comma parameter
+    """
+    if p[3] is not NULL:
+        p[1].children.append(p[3])
+    p[0] = p[1]
+
+
+def p_parameter(p): # stage 4
+    """
+    parameter : type Identifier
+    """
+    p[0] = Parameter(p[1], p[2], None)
+
+
+def p_parameter_array(p): # stage 4
+    """
+    parameter : type Identifier dim_list
+    """
+    p[0] = Parameter(p[1], p[2], p[3])
+
+
+def p_dim_list_empty(p): # stage 4
+    """
+    dim_list : LBracket RBracket
+    """
+    p[0] = [NULL]
+
+
+def p_dim_list_not_empty(p): # stage 4
+    """
+    dim_list : LBracket Integer RBracket
+    """
+    p[0] = [p[2]]
+
+
+def p_dim_list(p): # stage 4
+    """
+    dim_list : dim_list LBracket Integer RBracket
+    """
+    p[1].append(p[3])
+    p[0] = p[1]
 
 
 def p_block(p):
@@ -160,9 +230,9 @@ def p_break(p):
 # stage 3
 
 def p_continue(p):
-    '''
+    """
     statement_matched : Continue Semi
-    '''
+    """
     p[0] = Continue()
 
 
@@ -184,14 +254,89 @@ def p_declaration(p):
     """
     declaration : type Identifier
     """
-    p[0] = Declaration(p[1], p[2])
+    p[0] = Declaration(p[1], p[2], None, None) # stage 5
 
 
 def p_declaration_init(p):
     """
     declaration : type Identifier Assign expression
     """
-    p[0] = Declaration(p[1], p[2], p[4])
+    p[0] = Declaration(p[1], p[2], p[4], None) # stage 5
+    
+
+
+def p_declaration_array(p): # stage 4
+    """
+    declaration : type Identifier dim_list
+    """
+    p[0] = Declaration(p[1], p[2], None, p[3])
+
+
+def p_declaration_array_init(p): # stage 4
+    """
+    declaration : type Identifier dim_list Assign init_list
+    """
+    p[0] = Declaration(p[1], p[2], p[5], p[3])
+
+
+def p_declaration_array_init_elem_single(p): # stage 4
+    """
+    init_elem : Integer
+    """
+    p[0] = [p[1]]
+
+
+def p_declaration_array_init_elem_(p): # stage 4
+    """
+    init_elem : init_elem Comma Integer
+    """
+    p[1].append(p[3])
+    p[0] = p[1]
+
+
+def p_declaration_array_elem(p): # stage 4
+    """
+    init_list : LBrace init_elem RBrace
+    """
+    p[0] = InitList(p[2])
+
+
+def p_postfix(p): # stage 4
+    """
+    postfix : Identifier LParen expression_list RParen
+    """
+    p[0] = Call(p[1], p[3])
+
+
+def p_postfix_index_expr(p): # stage 4
+    """
+    postfix : postfix LBracket expression RBracket
+    """
+    p[0] = IndexExpr(p[1], p[3])
+
+
+def p_expression_list_empty(p): # stage 4
+    """
+    expression_list : empty
+    """
+    p[0] = ExpressionList()
+
+
+def p_expression_list_single(p): # stage 4
+    """
+    expression_list : expression
+    """
+    p[0] = ExpressionList()
+    p[0].children.append(p[1])
+
+
+def p_expression_list(p): # stage 4
+    """
+    expression_list : expression_list Comma expression
+    """
+    if p[3] is not NULL:
+        p[1].children.append(p[3])
+    p[0] = p[1]
 
 
 def p_expression_precedence(p):
@@ -225,7 +370,7 @@ def p_unary_expression(p):
 
 def p_binary_expression(p):
     """
-    assignment : Identifier Assign expression
+    assignment : postfix Assign expression
     logical_or : logical_or Or logical_and
     logical_and : logical_and And bit_or
     bit_or : bit_or BitOr xor

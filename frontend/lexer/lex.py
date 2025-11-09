@@ -26,9 +26,11 @@ reserved = {
 t_Semi = ";"
 t_LParen = "("
 t_RParen = ")"
+t_LBracket = "["
+t_RBracket = "]"
 t_LBrace = "{"
 t_RBrace = "}"
-
+t_Comma = ","
 t_Colon = ":"
 t_Question = "?"
 

@@ -12,15 +12,24 @@ class BackendInstr:
         dsts: list[Temp | Reg],
         srcs: list[Temp | Reg],
         label: Optional[Label],
+        instrString: Optional[str] = None,
     ) -> None:
         self.kind = kind
         self.dsts = dsts.copy()
         self.srcs = srcs.copy()
         self.label = label
+        self.instrString = instrString
+
+    def __str__(self) -> str:
+        assert self.instrString is not None
+        return self.instrString
     
+
+    def nativeComment(comment: str):
+        return BackendInstr(InstrKind.SEQ, [], [], None, comment)
     def isLabel(self) -> bool:
         return self.kind is InstrKind.LABEL
-    
+
     def isSequential(self) -> bool:
         return self.kind == InstrKind.SEQ
 

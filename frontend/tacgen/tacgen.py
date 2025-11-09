@@ -13,7 +13,7 @@ from utils.tac.tacinstr import *
 from utils.tac.tacfunc import TACFunc
 from utils.tac.tacprog import TACProg
 from utils.tac.tacvisitor import TACVisitor
-
+from typing import Dict
 
 """
 The TAC generation phase: translate the abstract syntax tree into three-address code.
@@ -40,10 +40,11 @@ class TACFuncEmitter:
     """
 
     def __init__(
-        self, entry: FuncLabel, numArgs: int, labelManager: LabelManager
+        self, entry: FuncLabel, numArgs: int, arrays: Dict[str, VarSymbol], \
+        p_arrays: List[VarSymbol], labelManager: LabelManager
     ) -> None:
         self.labelManager = labelManager
-        self.func = TACFunc(entry, numArgs)
+        self.func = TACFunc(entry, numArgs, arrays, p_arrays)
         self.emitLabel(entry)
         self.nextTempId = 0
 
@@ -95,13 +96,40 @@ class TACFuncEmitter:
 
     def emitCondBranch(self, op: CondBranchOp, cond: Temp, target: Label) -> None:
         self.func.add(CondBranch(op, cond, target))
+    def emitParam(self, value: Temp) -> None: # stage 4
+        self.func.add(Param(value))
 
+    def emitCall(self, label: Label) -> Temp: # stage 4
+        temp = self.freshTemp()
+        self.func.add(Call(temp, label))
+        return temp
     def emitReturn(self, value: Optional[Temp]) -> None:
         self.func.add(Return(value))
 
     def emitLabel(self, label: Label) -> None:
         self.func.add(Mark(label))
 
+    def emitLoadAddress(self, symbol: VarSymbol): # stage 5
+        addr = self.freshTemp()
+        self.func.add(LoadAddress(symbol, addr))
+        return addr
+
+    def emitLoadIntLiteral(self, symbol: VarSymbol, offset: int = 0) -> Temp: # stage 5
+        addr = self.visitLoadAddress(symbol)
+        self.func.add(LoadIntLiteral(addr, addr, offset))
+        return addr
+
+    def emitLoadByAddress(self, addr: Temp): # stage 5
+        dst = self.freshTemp()
+        self.func.add(LoadIntLiteral(dst, addr, 0))
+        return dst
+
+    def emitStoreIntLiteral(self, symbol: VarSymbol, value: Temp, offset: int = 0) -> None: # stage 5
+        addr = self.visitLoadAddress(symbol)
+        self.func.add(StoreIntLiteral(value, addr, offset))
+
+    def emitStoreByAddress(self, value: Temp, addr: Temp): # stage 5
+        self.func.add(StoreIntLiteral(value, addr, 0))
     def emitMemo(self, content: str) -> None:
         self.func.add(Memo(content))
 
@@ -138,33 +166,55 @@ class TACGen():
     def transform(self, program: Program) -> TACProg:
         labelManager = LabelManager()
         tacFuncs = []
+        tacGlobalVars = program.globalVars() # stage 5
         for funcName, astFunc in program.functions().items():
             # in step9, you need to use real parameter count
-            emitter = TACFuncEmitter(FuncLabel(funcName), 0, labelManager)
+            emitter = TACFuncEmitter(FuncLabel(funcName), len(astFunc.params.children), astFunc.arrays, astFunc.p_arrays, labelManager) # stage 5
+            for child in astFunc.params.children: # stage 4
+                child.accept(self, emitter)
             astFunc.body.accept(self, emitter)
             tacFuncs.append(emitter.emitEnd())
-        return TACProg(tacFuncs)
+        return TACProg(tacFuncs, tacGlobalVars)
 
     def visitBlock(self, block: Block, mv: TACFuncEmitter) -> None:
         for child in block:
             child.accept(self, mv)
 
+    # stage 4
+    def visitParameter(self, param: Parameter, mv: TACFuncEmitter) -> None:
+        param.getattr('symbol').temp = mv.freshTemp()
+        
+    def visitCall(self, call: Call, mv: TACFuncEmitter) -> None: # stage 4
+        for arg in call.args.children:
+            arg.accept(self, mv)
+        for arg in call.args.children:
+            mv.emitParam(arg.getattr("val"))
+        call.setattr('val', mv.emitCall(FuncLabel(call.ident.value)))
     def visitReturn(self, stmt: Return, mv: TACFuncEmitter) -> None:
         stmt.expr.accept(self, mv)
         mv.emitReturn(stmt.expr.getattr("val"))
 
     def visitBreak(self, stmt: Break, mv: TACFuncEmitter) -> None:
         mv.emitBranch(mv.getBreakLabel())
+        
 
     def visitIdentifier(self, ident: Identifier, mv: TACFuncEmitter) -> None:
         """
         1. Set the 'val' attribute of ident as the temp variable of the 'symbol' attribute of ident.
         """
-        # stage 2
+        # stage 5
         # set the temp of symbol to val for ident
-        ident.setattr("val", ident.getattr("symbol").temp)
-        return
-        # raise NotImplementedError
+        symbol = ident.getattr('symbol')
+        if isinstance(symbol.type, ArrayType):
+            if symbol.isGlobal or symbol not in mv.func.p_arrays:
+                ident.setattr('addr', mv.emitLoadAddress(symbol))
+            else:
+                ident.setattr('addr', symbol.temp)
+            ident.setattr('val', ident.getattr('addr'))
+        elif symbol.isGlobal:
+            ident.setattr('val', mv.emitLoadIntLiteral(symbol))
+        else:
+            ident.setattr('val', symbol.temp)
 
     def visitDeclaration(self, decl: Declaration, mv: TACFuncEmitter) -> None:
         """
@@ -175,10 +225,35 @@ class TACGen():
         # stage 2
         decl.getattr("symbol").temp = mv.freshTemp()
         if decl.init_expr is not NULL:
-            decl.init_expr.accept(self, mv)
-            mv.emitAssignment(decl.getattr("symbol").temp, decl.init_expr.getattr("val"))
-        return
-        raise NotImplementedError
+            if isinstance(decl.init_expr, InitList):
+                #! `fill_csx` to init
+                symbol = decl.getattr("symbol")
+                addr = mv.emitLoadAddress(symbol)
+                size = symbol.type.full_indexed.size
+                interval = mv.emitLoad(size)
+                mv.emitParam(addr)
+                mv.emitParam(mv.emitLoad(symbol.type.size // size))               
+                mv.emitCall(FuncLabel("fill_csx"))
+                #! store the init values into array
+                for value in decl.init_expr.value:
+                    mv.emitStoreByAddress(mv.emitLoad(value), addr)
+                    mv.emitBinarySelf(tacop.TacBinaryOp.ADD, addr, interval)
+            else:
+                # stage 2
+                decl.init_expr.accept(self, mv)
+                mv.emitAssignment(decl.getattr("symbol").temp, decl.init_expr.getattr("val"))
+    def visitIndexExpr(self, expr: IndexExpr, mv: TACFuncEmitter) -> None: # stage 4
+        expr.base.setattr('slice', True)
+        expr.base.accept(self, mv)
+        expr.index.accept(self, mv)
+        #! 递归计算偏移量
+        addr = mv.emitLoad(expr.getattr('type').size)
+        mv.emitBinarySelf(tacop.TacBinaryOp.MUL, addr, expr.index.getattr('val'))
+        mv.emitBinarySelf(tacop.TacBinaryOp.ADD, addr, expr.base.getattr('addr'))
+        expr.setattr('addr', addr)
+        #! 递归计算完毕, 计算数组元素值
+        if not expr.getattr('slice'):
+            expr.setattr('val', mv.emitLoadByAddress(addr))
 
     def visitAssignment(self, expr: Assignment, mv: TACFuncEmitter) -> None:
         """
@@ -187,11 +262,20 @@ class TACGen():
         3. Set the 'val' attribute of expr as the value of assignment instruction.
         """
         # stage 2
-        expr.lhs.accept(self, mv)
         expr.rhs.accept(self, mv)
-        temp = mv.emitAssignment(expr.lhs.getattr("symbol").temp, expr.rhs.getattr("val"))
-        expr.setattr("val", temp)
-        return
+        
+        if isinstance(expr.lhs, IndexExpr): # if leftvalue is array element
+            expr.lhs.setattr('slice', True)
+            expr.lhs.accept(self, mv)
+            mv.emitStoreByAddress(expr.rhs.getattr('val'), expr.lhs.getattr('addr'))
+        #! if lhs is global
+        elif expr.lhs.getattr('symbol').isGlobal:
+            mv.emitStoreIntLiteral(expr.lhs.getattr('symbol'), expr.rhs.getattr("val"))
+        else:
+            expr.lhs.accept(self, mv)
+            #! set return value; update lhs;
+            mv.emitAssignment(expr.lhs.getattr("symbol").temp, expr.rhs.getattr("val"))
+        expr.setattr('val', expr.rhs.getattr("val"))
         # raise NotImplementedError
 
     def visitIf(self, stmt: If, mv: TACFuncEmitter) -> None:
@@ -248,9 +332,10 @@ class TACGen():
         beginLabel = mv.freshLabel() 
         loopLabel = mv.freshLabel()
         breakLabel = mv.freshLabel()
-        stmt.init.accept(self, mv)
         
         mv.openLoop(breakLabel, loopLabel)
+        
+        stmt.init.accept(self, mv)
         mv.emitLabel(beginLabel)
         
         if stmt.cond: # if the statement is null
@@ -271,13 +356,13 @@ class TACGen():
         """
         mv.emitBranch(mv.getContinueLabel())
         
-    # stage 3
-    def visitNULL(self, nullNode: NULL, mv: TACFuncEmitter) -> None:
-        """
-        NULL node represents an empty statement or expression.
-        It produces no TAC code.
-        """
-        return
+    # # stage 3
+    # def visitNULL(self, nullNode: NULL, mv: TACFuncEmitter) -> None:
+    #     """
+    #     NULL node represents an empty statement or expression.
+    #     It produces no TAC code.
+    #     """
+    #     return
 
     def visitUnary(self, expr: Unary, mv: TACFuncEmitter) -> None:
         expr.operand.accept(self, mv)

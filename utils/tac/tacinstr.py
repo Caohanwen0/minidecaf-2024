@@ -3,7 +3,7 @@ from typing import Any, Optional, Union
 
 from utils.label.label import Label
 from utils.tac.reg import Reg
-
+from utils.tac.backendinstr import BackendInstr
 from .tacop import *
 from .tacvisitor import TACVisitor
 from .temp import Temp
@@ -35,7 +35,19 @@ class TACInstr:
 
     def isReturn(self) -> bool:
         return self.kind == InstrKind.RET
-
+    
+    # stage 4
+    #! TACInstr -> BackendInstr for riscv output
+    def toNative(self, dstRegs: list[Reg], srcRegs: list[Reg]) -> BackendInstr:
+        oldDsts = dstRegs
+        oldSrcs = srcRegs
+        self.dsts = dstRegs
+        self.srcs = srcRegs
+        instrString = self.__str__()
+        newInstr = BackendInstr(self.kind, dstRegs, srcRegs, self.label, instrString)
+        self.dsts = oldDsts
+        self.srcs = oldSrcs
+        return newInstr
     def accept(self, v: TACVisitor) -> None:
         pass
 
@@ -77,11 +89,13 @@ class Unary(TACInstr):
         self.operand = operand
 
     def __str__(self) -> str:
-        return "%s = %s %s" % (
-            self.dst,
-            ("-" if (self.op == TacUnaryOp.NEG) else "!"),
-            self.operand,
-        )
+        
+        opStr = {
+            TacUnaryOp.NEG: "-",
+            TacUnaryOp.BitNot: "~",
+            TacUnaryOp.LogicNot: "!",
+        }[self.op]
+        return "%s = %s %s" % (self.dst, opStr, self.operand)
 
     def accept(self, v: TACVisitor) -> None:
         v.visitUnary(self)
@@ -149,6 +163,32 @@ class CondBranch(TACInstr):
     def accept(self, v: TACVisitor) -> None:
         v.visitCondBranch(self)
 
+# stage 4
+class Param(TACInstr):
+    def __init__(self, param: Temp) -> None:
+        super().__init__(InstrKind.PARAM, [], [param], None)
+        self.param = param
+
+    def __str__(self) -> str:
+        return "PARAM " + str(self.param)
+
+    def accept(self, v: TACVisitor) -> None:
+        v.visitParam(self)
+
+
+# stage 4
+class Call(TACInstr):
+    def __init__(self, param: Temp, label: Label) -> None:
+        super().__init__(InstrKind.CALL, [param], [], label)
+        self.param = param
+        self.label = label
+
+    def __str__(self) -> str:
+        return str(self.param) + " = CALL %s" % str(self.label)
+
+    def accept(self, v: TACVisitor) -> None:
+        v.visitCall(self)
+
 
 # Return instruction.
 class Return(TACInstr):
@@ -164,6 +204,45 @@ class Return(TACInstr):
 
     def accept(self, v: TACVisitor) -> None:
         v.visitReturn(self)
+
+
+# stage 5
+class LoadAddress(TACInstr):
+    def __init__(self, symbol, dst: Temp):
+        super().__init__(InstrKind.SEQ, [dst], [], None)
+        self.symbol = symbol
+
+    def __str__(self) -> str:
+        return "%s = LOAD_SYMBOL %s" % (self.dsts[0], self.symbol.name)
+
+    def accept(self, v: TACVisitor) -> None:
+        return v.visitLoadAddress(self)
+
+
+# stage 5
+class LoadIntLiteral(TACInstr):
+    def __init__(self, dst: Temp, base: Temp, offset: int):
+        super().__init__(InstrKind.SEQ, [dst], [base], None)
+        self.offset = offset
+
+    def __str__(self) -> str:
+        return "%s = LOAD %s, %d" % (self.dsts[0], self.srcs[0], self.offset)
+
+    def accept(self, v: TACVisitor) -> None:
+        return v.visitLoadIntLiteral(self)
+
+
+# stage 5
+class StoreIntLiteral(TACInstr):
+    def __init__(self, src: Temp, base: Temp, offset: int):
+        super().__init__(InstrKind.SEQ, [], [src, base], None)
+        self.offset = offset
+
+    def __str__(self) -> str:
+        return "STORE %s %s, %d" % (self.srcs[0], self.srcs[1], self.offset)
+
+    def accept(self, v: TACVisitor) -> None:
+        return v.visitStoreIntLiteral(self)
 
 
 # Annotation (used for debugging).

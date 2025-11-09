@@ -1,5 +1,5 @@
 from typing import Sequence, Tuple
-
+from frontend.ast.tree import *
 from utils.error import IllegalArgumentException
 from utils.label.label import Label, LabelKind
 from utils.riscv import Riscv, RvBinaryOp, RvUnaryOp
@@ -21,6 +21,7 @@ class RiscvAsmEmitter():
         self,
         allocatableRegs: list[Reg],
         callerSaveRegs: list[Reg],
+        globalVars: dict[str, Declaration], # stage 4
     ):
         self.allocatableRegs = allocatableRegs
         self.callerSaveRegs = callerSaveRegs
@@ -28,6 +29,20 @@ class RiscvAsmEmitter():
     
         # the start of the asm code
         # int step10, you need to add the declaration of global var here
+        # stage 5
+        self.printer.println(".data")
+        for symbol, decl in globalVars.items():
+            if not decl.init_dim:
+                self.printer.printGlobalVar(symbol, decl.getattr("symbol").initValue)
+            if decl.init_dim and decl.init_expr:
+                self.printer.printGlobalInitArray(symbol, decl.getattr("symbol").initValue)
+        self.printer.println("")
+
+        self.printer.println(".bss")
+        for symbol, decl in globalVars.items():
+            if decl.init_dim and not decl.init_expr:
+                self.printer.printGlobalArray(symbol, decl.getattr("symbol").type.size)
+        self.printer.println("")
         self.printer.println(".text")
         self.printer.println(".global main")
         self.printer.println("")
@@ -35,24 +50,33 @@ class RiscvAsmEmitter():
     # transform tac instrs to RiscV instrs
     # collect some info which is saved in SubroutineInfo for SubroutineEmitter
     def selectInstr(self, func: TACFunc) -> tuple[list[str], SubroutineInfo]:
-
+        info = SubroutineInfo(func.entry, func.numArgs, func.arrays) # stage 4 
         selector: RiscvAsmEmitter.RiscvInstrSelector = (
-            RiscvAsmEmitter.RiscvInstrSelector(func.entry)
+            RiscvAsmEmitter.RiscvInstrSelector(func.entry, info)
         )
         for instr in func.getInstrSeq():
             instr.accept(selector)
 
-        info = SubroutineInfo(func.entry)
+        # print(f"\n[debug]TAC for function: {func.entry}")
+        # for instr in func.getInstrSeq():
+        #     print('current instr: ', instr)
+        #     print('current instr.kind: ',instr.kind )
 
         return (selector.seq, info)
+
+    # 进入子程序，创建 SubroutineEmitter
+    # use info to construct a RiscvSubroutineEmitter
+    def emitSubroutine(self, info: SubroutineInfo):
+        return RiscvSubroutineEmitter(self, info)
 
     # return all the string stored in asmcodeprinter
     def emitEnd(self):
         return self.printer.close()
 
     class RiscvInstrSelector(TACVisitor):
-        def __init__(self, entry: Label) -> None:
+        def __init__(self, entry: Label, info: SubroutineInfo) -> None:
             self.entry = entry
+            self.info = info # stage 4
             self.seq = []
 
         def visitOther(self, instr: TACInstr) -> None:
@@ -72,9 +96,27 @@ class RiscvAsmEmitter():
                 self.seq.append(Riscv.LoadImm(Riscv.A0, 0))
             self.seq.append(Riscv.JumpToEpilogue(self.entry))
 
+        def visitLoadAddress(self, instr: LoadAddress) -> None:
+            if instr.symbol.isGlobal:
+                self.seq.append(Riscv.LoadAddress(instr.symbol.name, instr.dsts[0]))
+            else:
+                self.seq.append(Riscv.ImmAdd(instr.dsts[0], Riscv.SP, self.info.offsets[instr.symbol.name]))
+
+        def visitLoadIntLiteral(self, instr: LoadIntLiteral) -> None:
+            self.seq.append(Riscv.LoadIntLiteral(instr.dsts[0], instr.srcs[0], instr.offset)) 
+
+        def visitStoreIntLiteral(self, instr: StoreIntLiteral) -> None:
+            self.seq.append(Riscv.StoreIntLiteral(instr.srcs[0], instr.srcs[1], instr.offset))
+
         def visitMark(self, instr: Mark) -> None:
             self.seq.append(Riscv.RiscvLabel(instr.label))
 
+        def visitParam(self, instr: Param) -> None:
+            self.seq.append(Riscv.Param(instr.param))
+
+        def visitCall(self, instr: Call) -> None:
+            self.seq.append(Riscv.Call(instr.label))
+            self.seq.append(Riscv.Move(instr.param, Riscv.A0))
         def visitLoadImm4(self, instr: LoadImm4) -> None:
             self.seq.append(Riscv.LoadImm(instr.dst, instr.value))
 
@@ -96,25 +138,24 @@ class RiscvAsmEmitter():
             if instr.op == TacBinaryOp.LOR:
                 self.seq.append(Riscv.Binary(RvBinaryOp.OR, instr.dst, instr.lhs, instr.rhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.LEQ:
-                self.seq.append(Riscv.Binary(RvBinaryOp.SGT, instr.dst, instr.lhs,instr.rhs))
-                self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.GEQ:
-                self.seq.append(Riscv.Binary(RvBinaryOp.SLT, instr.dst, instr.lhs,instr.rhs))
-                self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.NEQ:
-                self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, instr.lhs,instr.rhs))
-                self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
-            elif instr.op == TacBinaryOp.LOR:
-                self.seq.append(Riscv.Binary(RvBinaryOp.OR, instr.dst, instr.lhs,instr.rhs))
-                self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
             elif instr.op == TacBinaryOp.LAnd:
                 self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.lhs))
-                self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst,Riscv.ZERO, instr.dst))
+                self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, Riscv.ZERO, instr.dst))
                 self.seq.append(Riscv.Binary(RvBinaryOp.AND, instr.dst, instr.dst, instr.rhs))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
             elif instr.op == TacBinaryOp.EQU:
+                self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, instr.lhs, instr.rhs))
+                self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
+            elif instr.op == TacBinaryOp.NEQ:
+                self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, instr.lhs, instr.rhs))
+                self.seq.append(Riscv.Unary(RvUnaryOp.SNEZ, instr.dst, instr.dst))
+            elif instr.op == TacBinaryOp.LEQ:
                 self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, instr.rhs, instr.lhs))
+                self.seq.append(Riscv.Unary(RvUnaryOp.SLTZ, instr.dst, instr.dst))
+                self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
+            elif instr.op == TacBinaryOp.GEQ:
+                self.seq.append(Riscv.Binary(RvBinaryOp.SUB, instr.dst, instr.rhs, instr.lhs))
+                self.seq.append(Riscv.Unary(RvUnaryOp.SGTZ, instr.dst, instr.dst))
                 self.seq.append(Riscv.Unary(RvUnaryOp.SEQZ, instr.dst, instr.dst))
             else:
                 op = {
@@ -125,7 +166,6 @@ class RiscvAsmEmitter():
                     TacBinaryOp.MUL: RvBinaryOp.MUL,
                     TacBinaryOp.DIV: RvBinaryOp.DIV,
                     TacBinaryOp.MOD: RvBinaryOp.REM,
-                    
                     TacBinaryOp.SLT: RvBinaryOp.SLT,
                     TacBinaryOp.SGT: RvBinaryOp.SGT,
                 }[instr.op]
@@ -148,8 +188,9 @@ class RiscvSubroutineEmitter():
         self.info = info
         self.printer = emitter.printer
         
-        # + 4 is for the RA reg 
-        self.nextLocalOffset = 4 * len(Riscv.CalleeSaved) + 4
+        # stage 4
+        # + 8 is for the RA and S0 reg 
+        self.nextLocalOffset = 4 * len(Riscv.CalleeSaved) + self.info.size + 8
         
         # the buf which stored all the NativeInstrs in this function
         self.buf: list[BackendInstr] = []
@@ -165,7 +206,16 @@ class RiscvSubroutineEmitter():
     def emitComment(self, comment: str) -> None:
         # you can add some log here to help you debug
         pass
-    
+
+    # store some param to stack
+    def emitStoreParamToStack(self, src: Temp, index: int) -> None:
+        self.buf.append(Riscv.SPAdd(-4))
+        self.buf.append(Riscv.NativeLoadWord(Riscv.T0, Riscv.SP, self.offsets[src.index] + 4 * index + 4))
+        self.buf.append(Riscv.NativeStoreWord(Riscv.T0, Riscv.SP, 0))
+
+    # load some param from stack
+    def emitLoadParamFromStack(self, dst: Reg, index: int) -> None:
+        self.buf.append(Riscv.NativeLoadWord(dst, Riscv.FP, 4 * (index - 8)))
     # store some temp to stack
     # usually happen when reaching the end of a basicblock
     # in step9, you need to think about the fuction parameters here
@@ -181,6 +231,8 @@ class RiscvSubroutineEmitter():
     # usually happen when using a temp which is stored to stack before
     # in step9, you need to think about the fuction parameters here
     def emitLoadFromStack(self, dst: Reg, src: Temp):
+        # print("[DEBUG]emitLoadFromStack start: offsets keys:", list(self.offsets.keys()))
+        # print("[DEBUG]emitLoadFromStack start: trying to load:", src.index)
         if src.index not in self.offsets:
             raise IllegalArgumentException()
         else:
@@ -189,24 +241,46 @@ class RiscvSubroutineEmitter():
             )
 
     # add a NativeInstr to buf
-    # when calling the fuction emitAsm, all the instr in buf will be transformed to RiscV code
+    # when calling the fuction emitFunc, all the instr in buf will be transformed to RiscV code
     def emitAsm(self, instr: BackendInstr):
         self.buf.append(instr)
 
     def emitLabel(self, label: Label):
-        self.buf.append(Riscv.RiscvLabel(label))
+        instr = Riscv.RiscvLabel(label)
+        assert (instr != None)
+        self.buf.append(instr)
 
-    
+    def emitReg(self, dst: Reg, src: Temp):
+        instr = Riscv.Move(dst, src)
+        assert (instr != None)
+        self.buf.append(instr)
+
+    # restore stack after calling a function
+    def emitRestoreStackPointer(self, offset:int) -> None:
+        instr = Riscv.SPAdd(offset)
+        assert (instr != None)
+        self.buf.append(instr)
+
     def emitFunc(self):
+        # # debug
+        # print(f"[DEBUG] emitFunc for {self.info.funcLabel.name}")
+        # print(f"  info.size = {self.info.size}")
+        # print(f"  nextLocalOffset = {self.nextLocalOffset}")
+        # print(f"  epilogue label = {self.info.funcLabel.name + Riscv.EPILOGUE_SUFFIX}")
+
         self.printer.printComment("start of prologue")
+        # storing RA and CalleeSaved regs
         self.printer.printInstr(Riscv.SPAdd(-self.nextLocalOffset))
+        self.printer.printInstr(Riscv.NativeStoreWord(Riscv.RA, Riscv.SP, 4 * len(Riscv.CalleeSaved) + self.info.size))
+        self.printer.printInstr(Riscv.NativeStoreWord(Riscv.FP, Riscv.SP, 4 * len(Riscv.CalleeSaved) + self.info.size + 4))
+        self.printer.printInstr(Riscv.FPAdd(self.nextLocalOffset))
 
         # in step9, you need to think about how to store RA here
         # you can get some ideas from how to save CalleeSaved regs
         for i in range(len(Riscv.CalleeSaved)):
             if Riscv.CalleeSaved[i].isUsed():
                 self.printer.printInstr(
-                    Riscv.NativeStoreWord(Riscv.CalleeSaved[i], Riscv.SP, 4 * i)
+                    Riscv.NativeStoreWord(Riscv.CalleeSaved[i], Riscv.SP, 4 * i + self.info.size)
                 )
 
         self.printer.printComment("end of prologue")
@@ -218,6 +292,7 @@ class RiscvSubroutineEmitter():
         # you can use the stack or regs
 
         # using asmcodeprinter to output the RiscV code
+        # print("[DEBUG]: self.buf = ", self.buf)
         for instr in self.buf:
             self.printer.printInstr(instr)
 
@@ -228,11 +303,17 @@ class RiscvSubroutineEmitter():
             Label(LabelKind.TEMP, self.info.funcLabel.name + Riscv.EPILOGUE_SUFFIX)
         )
         self.printer.printComment("start of epilogue")
+        
+        # stage 4
+        self.printer.printInstr(Riscv.NativeLoadWord(Riscv.RA, Riscv.SP, 4 * len(Riscv.CalleeSaved) + self.info.size))
+        self.printer.printInstr(Riscv.NativeLoadWord(Riscv.FP, Riscv.SP, 4 * len(Riscv.CalleeSaved) + self.info.size + 4))
 
         for i in range(len(Riscv.CalleeSaved)):
             if Riscv.CalleeSaved[i].isUsed():
+                assert Riscv.CalleeSaved[i] is not None
+                assert len(Riscv.CalleeSaved[i]) > 0
                 self.printer.printInstr(
-                    Riscv.NativeLoadWord(Riscv.CalleeSaved[i], Riscv.SP, 4 * i)
+                    Riscv.NativeLoadWord(Riscv.CalleeSaved[i], Riscv.SP, 4 * i + self.info.size)
                 )
 
         self.printer.printInstr(Riscv.SPAdd(self.nextLocalOffset))

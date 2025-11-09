@@ -14,6 +14,10 @@ class InstrKind(Enum):
     COND_JMP = auto()
     # Return instruction.
     RET = auto()
+    # Function call.
+    CALL = auto() # stage 4
+    # Function parameter.
+    PARAM = auto() # stage 4
 
 
 # Kinds of unary operations.

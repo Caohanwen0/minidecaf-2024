@@ -1,12 +1,14 @@
-from typing import Any, Optional, Union
+from typing import Any, Optional, Union, Dict
+from frontend.ast.tree import *
 
 from .tacfunc import TACFunc
 
 
 # A TAC program consists of several TAC functions.
 class TACProg:
-    def __init__(self, funcs: list[TACFunc]) -> None:
+    def __init__(self, funcs: list[TACFunc], vars: Dict[str, Declaration]) -> None:
         self.funcs = funcs
+        self.vars = vars # stage 4
 
     def printTo(self) -> None:
         for func in self.funcs:
