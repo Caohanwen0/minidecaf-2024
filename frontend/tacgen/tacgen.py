@@ -226,16 +226,21 @@ class TACGen():
         decl.getattr("symbol").temp = mv.freshTemp()
         if decl.init_expr is not NULL:
             if isinstance(decl.init_expr, InitList):
-                #! `fill_csx` to init
                 symbol = decl.getattr("symbol")
                 addr = mv.emitLoadAddress(symbol)
                 elem_size = symbol.type.base.size
-                array_size = symbol.type.full_indexed.size // elem_size     
-                interval = mv.emitLoad(elem_size)
-                zero = mv.emitLoad(0)
-                #! store the init values into array
-                for i in range(array_size):
-                    mv.emitStoreByAddress(zero, addr)
+                interval = mv.emitLoad(elem_size)  
+                for value_expr in decl.init_expr.value:
+                    # 兼容 IntLiteral 或 int
+                    if hasattr(value_expr, "accept"):  # AST 节点
+                        value_expr.accept(self, mv)
+                        value_temp = value_expr.getattr("val")
+                    else:  # 直接是 int
+                        value_temp = mv.emitLoad(value_expr)
+
+                    # 写入当前数组位置
+                    mv.emitStoreByAddress(value_temp, addr)
+                    # addr += elem_size
                     mv.emitBinarySelf(tacop.TacBinaryOp.ADD, addr, interval)
             else:
                 # stage 2
