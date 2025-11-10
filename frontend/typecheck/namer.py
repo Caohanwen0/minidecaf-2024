@@ -214,7 +214,7 @@ class Namer(Visitor[ScopeStack, None]):
         
         if ctx.isGlobalScope(): # if in the global scope
             decl_var.isGlobal = True # redundant line here 
-            if decl.init_expr is not None:
+            if decl.init_expr:
                 decl_var.initValue = decl.init_expr.value
             elif decl.var_t == INT: # 特别的，对于int全局变量，如果没有初始化值，那么默认初始化为0
                 decl_var.setInitValue(0)

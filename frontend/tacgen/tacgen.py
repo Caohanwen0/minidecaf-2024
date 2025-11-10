@@ -115,7 +115,7 @@ class TACFuncEmitter:
         return addr
 
     def emitLoadIntLiteral(self, symbol: VarSymbol, offset: int = 0) -> Temp: # stage 5
-        addr = self.visitLoadAddress(symbol)
+        addr = self.emitLoadAddress(symbol)
         self.func.add(LoadIntLiteral(addr, addr, offset))
         return addr
 
@@ -125,7 +125,7 @@ class TACFuncEmitter:
         return dst
 
     def emitStoreIntLiteral(self, symbol: VarSymbol, value: Temp, offset: int = 0) -> None: # stage 5
-        addr = self.visitLoadAddress(symbol)
+        addr = self.emitLoadAddress(symbol)
         self.func.add(StoreIntLiteral(value, addr, offset))
 
     def emitStoreByAddress(self, value: Temp, addr: Temp): # stage 5
