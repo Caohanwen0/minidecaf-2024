@@ -17,10 +17,23 @@ class AsmCodePrinter:
 
     def printLabel(self, label: Label):
         self.buffer += str(label.name) + ":\n"
+    # stage 5 
+    def printGlobalVar(self, symbol: str, value: int):
+        self.buffer += ".globl " + symbol + "\n" + symbol + ":\n" + self.INDENTS + ".word " + str(value) + "\n"
 
+    # stage 5
+    def printGlobalArray(self, symbol: str, value: int):
+        self.buffer += ".globl " + symbol + "\n" + symbol + ":\n" + self.INDENTS + ".space " + str(value) + "\n"
+
+    # stage 5
+    def printGlobalInitArray(self, symbol: str, vals: list[int]):
+        self.buffer += ".globl " + symbol + "\n" + symbol + ":\n"
+        for val in vals:
+            self.buffer += self.INDENTS + ".word " + str(val) + "\n"
+            
     def printInstr(self, instr: BackendInstr):
         if instr.isLabel():
-            self.buffer += str(instr)
+            self.buffer += str(instr.label) + ":"
         else:
             self.buffer += self.INDENTS + str(instr)
         self.buffer += "\n"
