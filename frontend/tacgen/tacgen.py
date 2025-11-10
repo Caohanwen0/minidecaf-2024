@@ -229,14 +229,13 @@ class TACGen():
                 #! `fill_csx` to init
                 symbol = decl.getattr("symbol")
                 addr = mv.emitLoadAddress(symbol)
-                size = symbol.type.full_indexed.size
-                interval = mv.emitLoad(size)
-                mv.emitParam(addr)
-                mv.emitParam(mv.emitLoad(symbol.type.size // size))               
-                mv.emitCall(FuncLabel("fill_csx"))
+                elem_size = symbol.type.base.size
+                array_size = symbol.type.full_indexed.size // elem_size     
+                interval = mv.emitLoad(elem_size)
+                zero = mv.emitLoad(0)
                 #! store the init values into array
-                for value in decl.init_expr.value:
-                    mv.emitStoreByAddress(mv.emitLoad(value), addr)
+                for i in range(array_size):
+                    mv.emitStoreByAddress(zero, addr)
                     mv.emitBinarySelf(tacop.TacBinaryOp.ADD, addr, interval)
             else:
                 # stage 2
