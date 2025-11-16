@@ -290,9 +290,6 @@ class RiscvSubroutineEmitter():
 
         # in step9, you need to think about how to pass the parameters here
         # you can use the stack or regs
-
-        # using asmcodeprinter to output the RiscV code
-        # print("[DEBUG]: self.buf = ", self.buf)
         for instr in self.buf:
             self.printer.printInstr(instr)
 
