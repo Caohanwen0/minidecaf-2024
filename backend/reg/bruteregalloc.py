@@ -213,7 +213,6 @@ class BruteRegAlloc(RegAlloc):
                     self.unbind(reg.temp)
                 self.bind(temp, reg)
                 return reg
-
         reg = self.emitter.allocatableRegs[
             random.randint(0, len(self.emitter.allocatableRegs) - 1)
         ]
