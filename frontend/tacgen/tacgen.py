@@ -360,13 +360,13 @@ class TACGen():
         """
         mv.emitBranch(mv.getContinueLabel())
         
-    # # stage 3
-    # def visitNULL(self, nullNode: NULL, mv: TACFuncEmitter) -> None:
-    #     """
-    #     NULL node represents an empty statement or expression.
-    #     It produces no TAC code.
-    #     """
-    #     return
+    # stage 3
+    def visitNULL(self, nullNode: NULL, mv: TACFuncEmitter) -> None:
+        """
+        NULL node represents an empty statement or expression.
+        It produces no TAC code.
+        """
+        return
 
     def visitUnary(self, expr: Unary, mv: TACFuncEmitter) -> None:
         expr.operand.accept(self, mv)
