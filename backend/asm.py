@@ -24,6 +24,7 @@ class Asm:
             builder = CFGBuilder()
             cfg: CFG = builder.buildFrom(pair[0])
             analyzer.accept(cfg)
-            reg_alloc.accept(cfg, pair[1])
+            # reg_alloc.accept(cfg, pair[1])
+            reg_alloc.accept(cfg, pair[1], func) # stage 6
 
         return emitter.emitEnd()

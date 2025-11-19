@@ -50,7 +50,13 @@ class TACInstr:
         return newInstr
     def accept(self, v: TACVisitor) -> None:
         pass
-
+    
+    def isMoveInstruction(self) -> bool: # stage 6
+        """
+        默认返回 False。某些 TAC 指令（例如 Assign）会覆盖为 True。
+        build_interference_graph 可以优先调用此方法来判断是否是 move(copy) 指令。
+        """
+        return False
 
 # Assignment instruction.
 class Assign(TACInstr):
@@ -65,7 +71,10 @@ class Assign(TACInstr):
     def accept(self, v: TACVisitor) -> None:
         v.visitAssign(self)
 
-
+    def isMoveInstruction(self) -> bool: # stage 6 
+        # Assign(dst, src) 明确就是 copy 指令
+        return True
+    
 # Loading an immediate 32-bit constant.
 class LoadImm4(TACInstr):
     def __init__(self, dst: Temp, value: int) -> None:
@@ -268,3 +277,36 @@ class Mark(TACInstr):
 
     def accept(self, v: TACVisitor) -> None:
         v.visitMark(self)
+
+
+# stage 6
+class LoadFromStack(TACInstr):
+    """
+    表示从栈槽加载到临时变量：dst = LOAD_STACK(slot)
+    slot 是相对于 SP 的偏移（int），与后端 emitter 的约定一致
+    """
+    def __init__(self, dst: Temp, slot: int):
+        super().__init__(InstrKind.SEQ, [dst], [], None)
+        self.slot = slot
+
+    def __str__(self) -> str:
+        return "%s = LOAD_STACK %d" % (self.dsts[0], self.slot)
+
+    def accept(self, v: TACVisitor) -> None:
+        # 需要在 tacvisitor 中添加 visitLoadFromStack
+        return v.visitLoadFromStack(self)
+
+class StoreToStack(TACInstr):
+    """
+    表示把临时变量存回栈槽：STORE_STACK(src -> slot)
+    """
+    def __init__(self, src: Temp, slot: int):
+        super().__init__(InstrKind.SEQ, [], [src], None)
+        self.slot = slot
+
+    def __str__(self) -> str:
+        return "STORE_STACK %s -> %d" % (self.srcs[0], self.slot)
+
+    def accept(self, v: TACVisitor) -> None:
+        # 需要在 tacvisitor 中添加 visitStoreToStack
+        return v.visitStoreToStack(self)

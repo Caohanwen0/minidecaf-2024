@@ -81,7 +81,22 @@ class RiscvAsmEmitter():
 
         def visitOther(self, instr: TACInstr) -> None:
             raise NotImplementedError("RiscvInstrSelector visit{} not implemented".format(type(instr).__name__))
+        
+        # stage 6
+        def visitLoadFromStack(self, instr: LoadFromStack) -> None:
+            """
+            将 TAC 的 LoadFromStack(dst, slot) 转为 native load
+            我们在 InterferenceGraph/rewrite_program 中使用 slot 作为相对于 SP 的偏移整数。
+            这里把它转换为 NativeLoadWord(dst, SP, slot) —— 后续在子例程 emitFunc 时会替换 Temp->Reg。
+            """
+            # dst is a Temp; we create a NativeLoadWord-like BackendInstr (consistent with other seq instrs)
+            self.seq.append(Riscv.NativeLoadWord(instr.dsts[0], Riscv.SP, instr.slot))
 
+        def visitStoreToStack(self, instr: StoreToStack) -> None:
+            """
+            将 TAC 的 StoreToStack(src, slot) 转为 native store
+            """
+            self.seq.append(Riscv.NativeStoreWord(instr.srcs[0], Riscv.SP, instr.slot))
 
         # step 2
         
