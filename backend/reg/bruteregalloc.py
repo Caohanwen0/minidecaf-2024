@@ -807,78 +807,122 @@ class BruteRegAlloc(RegAlloc):
     # -------------------------
     def emit_colored_code(self, graph: CFG, info: SubroutineInfo):
         """
-        在 IRC 成功（no spills）时，将颜色映射到物理寄存器并输出目标汇编。
-        - color 0..K-1 -> emitter.allocatableRegs[0..K-1]
-        - 为每个 temp.index 查找相应 color -> Reg
-        - 按照原来 RiscvSubroutineEmitter 的流程打印 prologue; 对每一条 TAC 指令，构造 dstRegs/srcRegs 并调用 instr.toNative(...) 得到 BackendInstr 并 emit
+        使用 IRC 分配好的颜色生成最终汇编（替换原来直接用 instr.toNative 的做法）。
+
+        核心步骤：
+        1) color -> physical Reg 映射
+        2) temp.index -> Reg 映射（基于 node.color）
+        3) 调用 emitter.selectInstr(self.func) 得到 selector 生成的 native instruction sequence
+           （这些 native instr 已经完成了 Return/Param/Call 等 TAC 特殊语义的 lowering）
+        4) 对 selector_seq 中每条 native instr，将其中的 Temp 替换为对应 Reg（若出现未分配的 temp 可使用 fallback）
+        5) subEmitter.emitAsm 替换后的 native instr（注意过滤掉不需要的 Mark/Label）
         """
-        # map color -> physical reg (we assume emitter.allocatableRegs length >= K)
+        # ---------- 1) 基本检查 & 映射准备 ----------
         alloc_regs = self.emitter.allocatableRegs
         if len(alloc_regs) < self.K:
-            # just in case
-            raise RuntimeError("Not enough physical registers found vs K")
+            raise RuntimeError("Not enough physical registers vs K")
 
-        color2reg = {}
-        for c in range(self.K):
-            color2reg[c] = alloc_regs[c]
+        # color -> Reg
+        color2reg: Dict[int, Reg] = {c: alloc_regs[c] for c in range(self.K)}
 
-        # build temp.index -> Reg mapping
+        # temp.index -> Reg (通过 ig 中节点的 color)
         temp2reg: Dict[int, Optional[Reg]] = {}
         for idx in self.ig.all_node_indices():
             node = self.ig.get_node(idx)
             if node is not None and node.color is not None:
                 temp2reg[idx] = color2reg[node.color]
             else:
-                # spilled nodes ideally shouldn't be here; fallback None
-                temp2reg[idx] = None
+                temp2reg[idx] = None  # spilled or not colored (理论上不应在无 spill 的路径出现)
 
-        # create subEmitter and emit prologue (mimic previous behavior)
+        # ---------- 2) 获取 selector 生成的 native sequence ----------
+        # emitter.selectInstr 的实际返回值在你的项目里是 pair = emitter.selectInstr(func)
+        # 在 asm.py 里你之前是: pair = emitter.selectInstr(func); builder.buildFrom(pair[0])
+        # 因此我们假定 emitter.selectInstr(self.func) 返回 (instr_seq, subroutineInfo)
+        # TODO: 如果你的 emitter.selectInstr 直接返回 instr_seq 或者返回格式不同，请调整下面这一行的解包
+        pair = self.emitter.selectInstr(self.func)
+        if pair is None:
+            raise RuntimeError("emitter.selectInstr(self.func) returned None. Ensure self.func (TACFunc) is provided.")
+        # pair 可能是 (instr_seq, info) 或者直接 instr_seq；兼容两种：
+        if isinstance(pair, tuple) or isinstance(pair, list):
+            selector_seq = pair[0]
+        else:
+            selector_seq = pair
+
+        # ---------- 3) 创建 subEmitter 并输出 prologue（与原来的行为保持一致） ----------
         subEmitter = RiscvSubroutineEmitter(self.emitter, info)
 
-        # bind argument temps to ArgRegs (same as before)
+        # keep previous behavior: store function args (so emitter's emitStoreToStack sees reg.temp)
         for index in range(min(info.numArgs, self.maxNumParams)):
-            # bind the function parameter temp to the physical arg register so
-            # riscv emitter's emitStoreToStack can read reg.temp.index safely.
-            arg_temp = Temp(index)              # 与旧实现保持一致：参数 temp 的编号就是 index
+            # 保持旧语义：绑定参数 temp->argReg 以便 emitStoreToStack 可安全访问 reg.temp
+            arg_temp = Temp(index)
             self.bind(arg_temp, Riscv.ArgRegs[index])
-            # now safe to store it to stack (emitter's emitStoreToStack expects reg.temp to exist)
             subEmitter.emitStoreToStack(Riscv.ArgRegs[index])
 
-        # iterate blocks and instructions
-        for (index, bb) in enumerate(graph.iterator()):
-            if bb.label is not None:
-                subEmitter.emitLabel(bb.label)
-            if not graph.reachable(index):
-                continue
-            for loc in bb.allSeq():
-                instr = loc.instr
-                srcRegs = []
-                dstRegs = []
-                # fill srcRegs
-                for s in instr.srcs:
-                    if isinstance(s, Temp):
-                        r = temp2reg.get(s.index, None)
-                        if r is None:
-                            # spilled or no color assigned -> fallback to temporary reg T0 and emit load from stack
-                            # But spill shouldn't happen here. We try to avoid failing hard.
-                            r = Riscv.T0
-                        srcRegs.append(r)
-                    else:
-                        srcRegs.append(s)  # already a Reg
-                # fill dstRegs
-                for d in instr.dsts:
-                    if isinstance(d, Temp):
-                        r = temp2reg.get(d.index, None)
-                        if r is None:
-                            r = Riscv.T0
-                        dstRegs.append(r)
-                    else:
-                        dstRegs.append(d)
-                # Convert to native and append
-                native = instr.toNative(dstRegs, srcRegs)
-                subEmitter.emitAsm(native)
+        # ---------- 4) 把 selector_seq 中的每条 native instr 中的 Temp 替换为 Reg ----------
+        # helper：把 instr 中的 dsts/srcs（若为 Temp）都替换为 Reg（fallback 使用 Riscv.T0）
+        from utils.tac.backendinstr import BackendInstr  # generic wrapper
+        from utils.tac.temp import Temp as TacTemp
 
-        # finish and emit epilogue
+        def map_temps_list(lst):
+            new = []
+            for x in lst:
+                if isinstance(x, TacTemp):
+                    mapped = temp2reg.get(x.index, None)
+                    if mapped is None:
+                        # fallback: 若出现未分配 temp（理论上不应在无 spill 情况下出现）
+                        mapped = Riscv.T0
+                    new.append(mapped)
+                else:
+                    # already a Reg or Label etc.
+                    new.append(x)
+            return new
+
+        # Emit the selector sequence but with temps replaced.
+        # NOTE: selector_seq likely already contains label/mark items and native RISC-V primitive objects.
+        for native_instr in selector_seq:
+            # If it's a Mark/LABEL corresponding to TAC function entry that you DON'T want to reprint,
+            # filter it out. Often selector_seq includes a mark of the TAC function entry (like FUNCTION<main>).
+            # We prefer to emit bb labels using subEmitter.emitLabel from CFG iteration or let the selector emit proper labels.
+            # Simple heuristic: skip Marks whose label equals func.entry (TAC FuncLabel like FUNCTION<main>).
+            try:
+                # Some native instrs may be plain strings or different classes; be defensive.
+                if hasattr(native_instr, "isLabel") and native_instr.isLabel():
+                    # If the label is the TAC function label (like "FUNCTION<main>") skip—we already emitted real 'main' label via subEmitter.emitLabel earlier.
+                    # Use string comparison to be robust.
+                    lab = getattr(native_instr, "label", None)
+                    if lab is not None and str(lab).startswith("FUNCTION<"):
+                        # skip this label to avoid printing "FUNCTION<main>:" in body
+                        continue
+            except Exception:
+                pass
+
+            # attempt to extract dsts/srcs generically; many native instr classes expose .dsts/.srcs
+            dsts = getattr(native_instr, "dsts", None)
+            srcs = getattr(native_instr, "srcs", None)
+            if dsts is None and hasattr(native_instr, "dst"):
+                dsts = [getattr(native_instr, "dst")]
+            if srcs is None and hasattr(native_instr, "src"):
+                srcs = [getattr(native_instr, "src")]
+
+            # If no dsts/srcs attributes found, try to fallback to empty lists
+            if dsts is None:
+                dsts = []
+            if srcs is None:
+                srcs = []
+
+            # map temps -> regs
+            mapped_dsts = map_temps_list(dsts)
+            mapped_srcs = map_temps_list(srcs)
+
+            # Create a generic BackendInstr that holds mapped regs and the original string for printing.
+            # BackendInstr(kind, dsts, srcs, label, optional instr string)
+            kind = getattr(native_instr, "kind", None)
+            lab = getattr(native_instr, "label", None)
+            instr_str = str(native_instr)
+            new_native = BackendInstr(kind, mapped_dsts, mapped_srcs, lab, instr_str)
+            subEmitter.emitAsm(new_native)
+
+        # ---------- 5) finish function (epilogue etc.) ----------
         subEmitter.emitFunc()
 
     # -------------------------
