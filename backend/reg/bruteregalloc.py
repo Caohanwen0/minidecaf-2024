@@ -836,7 +836,6 @@ class BruteRegAlloc(RegAlloc):
         subEmitter = RiscvSubroutineEmitter(self.emitter, info)
 
         # bind argument temps to ArgRegs (same as before)
-        from utils.tac.temp import Temp
         for index in range(min(info.numArgs, self.maxNumParams)):
             # bind the function parameter temp to the physical arg register so
             # riscv emitter's emitStoreToStack can read reg.temp.index safely.
