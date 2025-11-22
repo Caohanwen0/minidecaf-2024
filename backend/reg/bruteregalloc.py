@@ -328,14 +328,20 @@ class BruteRegAlloc(RegAlloc):
                 self.emit_colored_code(self.graph, self.info)
                 return
             else:
-                # need to rewrite program to spill temporaries
+                # If AssignColors produces spills, then RewriteProgram allocates memory locations for the spilled temporaries and inserts store and fetch instructions to access
+                # them. These stores and fetches are to newly created temporaries (albeit with tiny
+                # live ranges), so the Main loop must be performed on the altered graph.
+
+                # rewrite program to spill temporaries
                 # rewrite_program will modify self.func (TACFunc) in-place
                 # and must ensure new temporaries are added and self.info/graph updated accordingly
                 # IMPORTANT: rewrite_program requires self.func (TACFunc) to be provided
                 if self.func is None:
                     raise RuntimeError("rewrite_program requires TACFunc object to be passed to reg_alloc.accept(...). Please change asm.py to call reg_alloc.accept(cfg, info, func).")
                 # perform rewrite: create new temps, insert loads/stores
+                self.dump_current_tac(tag="before_rewrite")
                 self.rewrite_program()
+                self.dump_current_tac(tag="after_rewrite")
                 # After rewrite_program, we must rebuild CFG and run liveness again.
                 # We assume rewrite_program either:
                 #   A) updated self.func.instrSeq in-place and left them available via emitter.selectInstr
@@ -995,18 +1001,7 @@ class BruteRegAlloc(RegAlloc):
         # The paper suggests creating fresh temps per use/def; we follow that.
         from utils.tac.tacinstr import LoadImm4  # ensure import exists
         # TODO: We need LoadFromStack / StoreToStack classes. If they don't exist, we should create them in tacinstr.py.
-        try:
-            from utils.tac.tacinstr import LoadFromStack, StoreToStack
-            use_stack_instr = True
-        except Exception:
-            use_stack_instr = False
-
-        if not use_stack_instr:
-            # We couldn't find LoadFromStack/StoreToStack in tacinstr.py.
-            # Fallback: use LoadIntLiteral/StoreIntLiteral with base being a special temp that will be recognized by backend, or
-            # raise helpful error explaining that you must add these TACInstrs and their lowering to riscv emitter.
-            raise RuntimeError("rewrite_program requires TAC instr classes LoadFromStack/StoreToStack defined in utils/tac/tacinstr.py and lowered to native loads/stores in riscvasmemitter.py. Please add them (see TODO comments).")
-
+        from utils.tac.tacinstr import LoadFromStack, StoreToStack
         # iterate original instr seq
         for instr in func.instrSeq:
             # create list of replaced temps for reads and writes
@@ -1091,3 +1086,33 @@ class BruteRegAlloc(RegAlloc):
         由于 IRC 的输出在 assign_colors 成功后走 emit_colored_code，这个函数通常不会被调用。
         """
         raise NotImplementedError("allocRegFor not used in IRC path. Use emit_colored_code instead.")
+
+
+    def dump_current_tac(self, tag: Optional[str] = None) -> None:
+        """
+        将当前 self.func 的 TAC 打印到 stdout，带可选 tag（例如 'before_rewrite'）。
+        方便在终端观察当前 TAC 状态。
+        """
+        if self.func is None:
+            print("[IRC DEBUG] No TACFunc available to dump.")
+            return
+
+        header = f"[IRC TAC DUMP] func={getattr(self.func.entry,'name',repr(self.func.entry))}"
+        if tag:
+            header += f" tag={tag}"
+        header += f" tempUsed={self.func.tempUsed}"
+        print("=" * 80)
+        print(header)
+        print("-" * 80)
+        # Use TACFunc.printTo() if available (it prints nicely), else fallback to iterating instrSeq
+        try:
+            # TACFunc.printTo prints to stdout already
+            self.func.printTo()
+        except Exception:
+            try:
+                for instr in getattr(self.func, "instrSeq", []):
+                    print(str(instr))
+            except Exception:
+                print("[IRC DEBUG] Failed to pretty print TAC; instrSeq may be malformed.")
+        print("=" * 80)
+        print("")
