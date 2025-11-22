@@ -408,6 +408,7 @@ class BruteRegAlloc(RegAlloc):
                 # Extract uses and defs as temp.index lists
                 uses = instr.getRead()  # list of temp.index
                 defs = instr.getWritten()
+                print("[DBG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
 
                 # Determine whether this is a move instruction.
                 # Heuristic:
@@ -848,7 +849,7 @@ class BruteRegAlloc(RegAlloc):
                 temp2reg[idx] = color2reg[node.color]
             else:
                 # spilled 节点或者未分配颜色的节点 fallback 为 None
-                temp2reg[idx] = None
+                raise RuntimeError(f"IRC: temp {idx} has no color in emit_colored_code")
 
         # ---- 3. 创建子汇编器，并输出函数 prologue ----
         subEmitter = RiscvSubroutineEmitter(self.emitter, info)

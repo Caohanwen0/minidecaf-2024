@@ -21,6 +21,11 @@ class Asm:
         for func in prog.funcs:
             reg_alloc = BruteRegAlloc(emitter)
             pair = emitter.selectInstr(func)
+            # debug
+            print("[DEBUG selector.seq] func=", func.entry.name)
+            for i, ni in enumerate(pair[0]):
+                print(f"  [{i}] {ni}  -- dsts={getattr(ni,'dsts',None)} srcs={getattr(ni,'srcs',None)}")
+
             builder = CFGBuilder()
             cfg: CFG = builder.buildFrom(pair[0])
             analyzer.accept(cfg)

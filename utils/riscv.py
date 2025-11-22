@@ -126,6 +126,9 @@ class Riscv:
 
         def __str__(self) -> str:
             return "mv " + Riscv.FMT2.format(str(self.dsts[0]), str(self.srcs[0]))
+        
+        def isMoveInstruction(self) -> bool: # stage 6
+            return True
 
     class Unary(TACInstr):
         def __init__(self, op: RvUnaryOp, dst: Temp, src: Temp) -> None:
