@@ -299,7 +299,6 @@ class BruteRegAlloc(RegAlloc):
         self.info = info
         self.graph = graph
         self.func = func  # 必须在 asm.py 中传入 TACFunc，详情见上方说明
-
         # main iter loop: 论文里的 Main() 循环，直到没有 spill
         while True:
             # 1. Build interference graph & collect moves
@@ -408,7 +407,7 @@ class BruteRegAlloc(RegAlloc):
                 # Extract uses and defs as temp.index lists
                 uses = instr.getRead()  # list of temp.index
                 defs = instr.getWritten()
-                print("[DBG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
+                print("[DEBUG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
 
                 # Determine whether this is a move instruction.
                 # Heuristic:
@@ -878,7 +877,8 @@ class BruteRegAlloc(RegAlloc):
                         r = temp2reg.get(s.index, None)
                         if r is None:
                             # spilled 或未分配颜色时 fallback 到临时寄存器 T0
-                            r = Riscv.T0
+                            # r = Riscv.T0
+                            raise RuntimeError(f"Spill happens; IRC: temp {s.index} has no assigned register in emit_colored_code")
                         srcRegs.append(r)
                     else:
                         srcRegs.append(s)  # 已经是物理寄存器
