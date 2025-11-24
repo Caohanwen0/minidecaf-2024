@@ -763,8 +763,7 @@ class BruteRegAlloc(RegAlloc):
     # -------------------------
     def assign_colors(self):
         """
-        严格对应论文 AssignColors() 的伪代码（基于我们的接口）：
-
+        对应论文 AssignColors() 的伪代码:
         procedure AssignColors()
             # 预备集合
             coloredNodes := {}        # 已被分配颜色的节点（在本过程填充）
@@ -939,6 +938,7 @@ class BruteRegAlloc(RegAlloc):
         # ---- 4. 绑定函数参数到寄存器 ----
         for index in range(min(info.numArgs, self.maxNumParams)):
             arg_temp = Temp(index)  # 参数 temp 的 index 与参数序号一致
+            temp2reg[arg_temp.index] = Riscv.ArgRegs[index]
             self.bind(arg_temp, Riscv.ArgRegs[index])
             # emitStoreToStack 会安全地将寄存器内容存入栈帧
             subEmitter.emitStoreToStack(Riscv.ArgRegs[index])
@@ -953,6 +953,11 @@ class BruteRegAlloc(RegAlloc):
             for loc in bb.allSeq():
                 instr = loc.instr
                 # print(f"[DEBUG emit_colored_code] instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}")
+                # 放到 for loc in bb.allSeq(): 之初
+                print("[DEBUG emit_colored_code] processing instr:", instr, "class:", instr.__class__.__name__)
+                print("    srcs types:", [(type(s).__name__, getattr(s,'index',None), str(s)) for s in instr.srcs])
+                print("    dsts types:", [(type(d).__name__, getattr(d,'index',None), str(d)) for d in instr.dsts])
+
                 srcRegs = []
                 dstRegs = []
 
@@ -961,29 +966,50 @@ class BruteRegAlloc(RegAlloc):
                     if isinstance(s, Temp) and s.index >= 0:
                         r = temp2reg.get(s.index, None)
                         if r is None:
-                            r = Riscv.T0
+                            raise RuntimeError(f"Temp {s.index} has no register mapping when emitting srcRegs for instr {instr}")
                         srcRegs.append(r)
-                    else:
+                    elif isinstance(s, Reg):
                         srcRegs.append(s)
+                    else:
+                        # 调试：输出类型并 raise，说明上游生成了奇怪的 operand
+                        import traceback, sys
+                        print("!!! emit_colored_code: unexpected non-Temp/non-Reg in instr.srcs", file=sys.stderr)
+                        print("    instr:", instr, "class:", instr.__class__.__name__, file=sys.stderr)
+                        print("    offending src:", repr(s), "type:", type(s), file=sys.stderr)
+                        raise RuntimeError(f"emit_colored_code: unsupported src operand type {type(s)} for instr {instr}")
+
 
                 # ---- 填充目标寄存器 ----
                 for d in instr.dsts:
-                    if isinstance(d, Temp) and d.index >= 0:  # 普通 temp
+                    if isinstance(d, Temp) and d.index >= 0:
                         r = temp2reg.get(d.index, None)
                         if r is None:
-                            r = Riscv.T0
+                            raise RuntimeError(f"Temp {d.index} has no register mapping when emitting dstRegs for instr {instr}")
                         dstRegs.append(r)
-                    else:
-                        # 已分配寄存器或负数 index，直接用原本的对象
+                    elif isinstance(d, Reg):
                         dstRegs.append(d)
+                    else:
+                        print("!!! emit_colored_code: unexpected non-Temp/non-Reg in instr.dsts", file=sys.stderr)
+                        print("    instr:", instr, "class:", instr.__class__.__name__, file=sys.stderr)
+                        print("    offending dst:", repr(d), "type:", type(d), file=sys.stderr)
+                        raise RuntimeError(f"emit_colored_code: unsupported dst operand type {type(d)} for instr {instr}")
 
                 # ---- 转换为原生指令并输出 ----
                 native = instr.toNative(dstRegs, srcRegs)
-                # print(f"[DEBUG emit_colored_code] native={native}")
+                # debug
+                from utils.tac.backendinstr import BackendInstr
+                if not isinstance(native, (BackendInstr, str)):
+                    import sys, traceback
+                    print("!!! emit_colored_code: native has unexpected type", file=sys.stderr)
+                    print("    instr (TAC):", instr, "class:", instr.__class__.__name__, file=sys.stderr)
+                    print("    native object repr:", repr(native), file=sys.stderr)
+                    print("    native type:", type(native), file=sys.stderr)
+                    print("    instr.srcs types:", [(type(s), getattr(s,'index',None)) for s in instr.srcs], file=sys.stderr)
+                    print("    instr.dsts types:", [(type(d), getattr(d,'index',None)) for d in instr.dsts], file=sys.stderr)
+                    # 打印调用栈，方便回溯到是哪一步产生 native
+                    traceback.print_stack()
+                    raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
                 subEmitter.emitAsm(native)
-
-            # ... 在你已有的 `for (index, bb) in enumerate(graph.iterator()):` 循环内，
-            # 在处理完 for loc in bb.allSeq(): ... subEmitter.emitAsm(native) 之后
 
             # ---- 处理 basic block 的 terminator（如果有） ----
             # Brute 版本里会在 body 之后显式 allocForLoc(bb.locs[-1]) 来生成 terminator，
@@ -1016,6 +1042,19 @@ class BruteRegAlloc(RegAlloc):
 
                 native = instr.toNative(dstRegs, srcRegs)
                 # print(f"[DEBUG emit_colored_code] terminator native={native}")
+                # debug
+                from utils.tac.backendinstr import BackendInstr
+                if not isinstance(native, (BackendInstr, str)):
+                    import sys, traceback
+                    print("!!! emit_colored_code: native has unexpected type", file=sys.stderr)
+                    print("    instr (TAC):", instr, "class:", instr.__class__.__name__, file=sys.stderr)
+                    print("    native object repr:", repr(native), file=sys.stderr)
+                    print("    native type:", type(native), file=sys.stderr)
+                    print("    instr.srcs types:", [(type(s), getattr(s,'index',None)) for s in instr.srcs], file=sys.stderr)
+                    print("    instr.dsts types:", [(type(d), getattr(d,'index',None)) for d in instr.dsts], file=sys.stderr)
+                    # 打印调用栈，方便回溯到是哪一步产生 native
+                    traceback.print_stack()
+                    raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
                 subEmitter.emitAsm(native)
 
 

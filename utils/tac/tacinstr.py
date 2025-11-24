@@ -39,8 +39,10 @@ class TACInstr:
     # stage 4
     #! TACInstr -> BackendInstr for riscv output
     def toNative(self, dstRegs: list[Reg], srcRegs: list[Reg]) -> BackendInstr:
-        oldDsts = dstRegs
-        oldSrcs = srcRegs
+        # oldDsts = dstRegs
+        # oldSrcs = srcRegs
+        oldDsts = self.dsts
+        oldSrcs = self.srcs
         self.dsts = dstRegs
         self.srcs = srcRegs
         instrString = self.__str__()
