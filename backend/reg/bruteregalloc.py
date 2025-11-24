@@ -304,10 +304,18 @@ class BruteRegAlloc(RegAlloc):
         while True:
             # 1. Build interference graph & collect moves
             self.build_interference_graph(self.graph, self.info)
-
+            # print("[DEBUG after build_interference_graph] dumping bb locs and ids")
+            # for (i, bb) in enumerate(self.graph.iterator()):
+            #     print(f"  bb_index={i} #locs={len(bb.locs)}")
+            #     for (li, loc) in enumerate(bb.allSeq()):
+            #         print(f"    loc[{li}]: {loc.instr} id={id(loc.instr)}")
             # 2. Make worklists
             self.mk_worklist()
-
+            # print("[DEBUG after mk_worklist] dumping bb locs and ids")
+            # for (i, bb) in enumerate(self.graph.iterator()):
+            #     print(f"  bb_index={i} #locs={len(bb.locs)}")
+            #     for (li, loc) in enumerate(bb.allSeq()):
+            #         print(f"    loc[{li}]: {loc.instr} id={id(loc.instr)}")
             # 3. main loop
             while (len(self.simplify_worklist) > 0) or (len(self.worklist_moves) > 0) or (len(self.freeze_worklist) > 0) or (len(self.spill_worklist) > 0):
                 if len(self.simplify_worklist) > 0:
@@ -321,6 +329,11 @@ class BruteRegAlloc(RegAlloc):
 
             # 4. assign colors
             self.assign_colors()
+            # print("[DEBUG after assign_colors] dumping bb locs and ids")
+            # for (i, bb) in enumerate(self.graph.iterator()):
+            #     print(f"  bb_index={i} #locs={len(bb.locs)}")
+            #     for (li, loc) in enumerate(bb.allSeq()):
+            #         print(f"    loc[{li}]: {loc.instr} id={id(loc.instr)} class={loc.instr.__class__.__name__}")
 
             # 5. check spills
             if len(self.spilled_nodes) == 0:
@@ -390,10 +403,10 @@ class BruteRegAlloc(RegAlloc):
         """
         ig = InterferenceGraph()
         moves_set: Set[Move] = set()
-        for bb_index, bb in enumerate(graph.nodes):
-            print(f"[DEBUG (begining of build_interference_graph) CFG] bb_index={bb_index} label={getattr(bb,'label',None)} kind={getattr(bb,'kind',None)} #locs={len(getattr(bb,'locs',[]))} liveOut={getattr(bb,'liveOut',None)} preds={getattr(bb,'preds',None)} succs={getattr(bb,'succs',None)}")
-            for li, loc in enumerate(bb.allSeq()):
-                print(f"    loc[{li}]: {loc.instr}  class={loc.instr.__class__.__name__}")
+        # for bb_index, bb in enumerate(graph.nodes):
+        #     print(f"[DEBUG (begining of build_interference_graph) CFG] bb_index={bb_index} label={getattr(bb,'label',None)} kind={getattr(bb,'kind',None)} #locs={len(getattr(bb,'locs',[]))} liveOut={getattr(bb,'liveOut',None)} preds={getattr(bb,'preds',None)} succs={getattr(bb,'succs',None)}")
+        #     for li, loc in enumerate(bb.allSeq()):
+        #         print(f"    loc[{li}]: {loc.instr}  class={loc.instr.__class__.__name__}")
 
         # 定义固定寄存器节点集合（所有负数 index 对应的 Reg）
         fixed_regs: Set[int] = set()
@@ -407,7 +420,7 @@ class BruteRegAlloc(RegAlloc):
                 instr = loc.instr
                 uses = instr.getRead()
                 defs = instr.getWritten()
-                print("[DEBUG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
+                # print("[DEBUG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
 
                 # 判断 move 指令
                 is_move = False
@@ -932,14 +945,14 @@ class BruteRegAlloc(RegAlloc):
 
         # ---- 5. 遍历 CFG，生成指令 ----
         for (index, bb) in enumerate(graph.iterator()):
-            print(f"[DEBUG reachable] index={index} reachable={graph.reachable(index)} label={bb.label}")
+            # print(f"[DEBUG reachable] index={index} reachable={graph.reachable(index)} label={bb.label}")
             if bb.label is not None:
                 subEmitter.emitLabel(bb.label)  # 输出基本块标签
             if not graph.reachable(index):
                 continue  # 不可达块跳过
             for loc in bb.allSeq():
                 instr = loc.instr
-                print(f"[DEBUG emit_colored_code] instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}")
+                # print(f"[DEBUG emit_colored_code] instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}")
                 srcRegs = []
                 dstRegs = []
 
@@ -966,8 +979,45 @@ class BruteRegAlloc(RegAlloc):
 
                 # ---- 转换为原生指令并输出 ----
                 native = instr.toNative(dstRegs, srcRegs)
-                print(f"[DEBUG emit_colored_code] native={native}")
+                # print(f"[DEBUG emit_colored_code] native={native}")
                 subEmitter.emitAsm(native)
+
+            # ... 在你已有的 `for (index, bb) in enumerate(graph.iterator()):` 循环内，
+            # 在处理完 for loc in bb.allSeq(): ... subEmitter.emitAsm(native) 之后
+
+            # ---- 处理 basic block 的 terminator（如果有） ----
+            # Brute 版本里会在 body 之后显式 allocForLoc(bb.locs[-1]) 来生成 terminator，
+            # 这里我们做相同的事情：把最后一条 loc（若存在且 block 非continuous）也映射并 emit。
+            if (not bb.isEmpty()) and (bb.kind is not BlockKind.CONTINUOUS):
+                last_loc = bb.locs[-1]
+                instr = last_loc.instr
+                # print(f"[DEBUG emit_colored_code] emitting terminator instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}, bb_index={index}, label={bb.label}")
+
+                # reuse 与 body 相同的 temp -> reg 映射逻辑
+                srcRegs = []
+                dstRegs = []
+                for s in instr.srcs:
+                    if isinstance(s, Temp) and s.index >= 0:
+                        r = temp2reg.get(s.index, None)
+                        if r is None:
+                            raise RuntimeError(f"Spill/No color for temp {s.index} when emitting terminator")
+                        srcRegs.append(r)
+                    else:
+                        srcRegs.append(s)
+
+                for d in instr.dsts:
+                    if isinstance(d, Temp) and d.index >= 0:
+                        r = temp2reg.get(d.index, None)
+                        if r is None:
+                            raise RuntimeError(f"Spill/No color for temp {d.index} when emitting terminator")
+                        dstRegs.append(r)
+                    else:
+                        dstRegs.append(d)
+
+                native = instr.toNative(dstRegs, srcRegs)
+                # print(f"[DEBUG emit_colored_code] terminator native={native}")
+                subEmitter.emitAsm(native)
+
 
         # ---- 6. 输出函数 epilogue ----
         subEmitter.emitFunc()
