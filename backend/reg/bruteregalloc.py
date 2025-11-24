@@ -354,7 +354,7 @@ class BruteRegAlloc(RegAlloc):
                 pair = self.emitter.selectInstr(self.func)  # returns (instr_seq, info); selectInstr uses TACFunc
                 # NOTE: emitter.selectInstr expects a TACFunc and returns (seq, SubroutineInfo);
                 # we assume it will update self.info appropriately; if not, we set info above to returned pair[1]
-                # print("[DEBUG accept] selected instrs:")
+                print("[DEBUG accept] selected instrs:")
                 for instr in pair[0]:
                     print("   ", instr)
                 new_cfg = builder.buildFrom(pair[0])
@@ -390,6 +390,10 @@ class BruteRegAlloc(RegAlloc):
         """
         ig = InterferenceGraph()
         moves_set: Set[Move] = set()
+        for bb_index, bb in enumerate(graph.nodes):
+            print(f"[DEBUG (begining of build_interference_graph) CFG] bb_index={bb_index} label={getattr(bb,'label',None)} kind={getattr(bb,'kind',None)} #locs={len(getattr(bb,'locs',[]))} liveOut={getattr(bb,'liveOut',None)} preds={getattr(bb,'preds',None)} succs={getattr(bb,'succs',None)}")
+            for li, loc in enumerate(bb.allSeq()):
+                print(f"    loc[{li}]: {loc.instr}  class={loc.instr.__class__.__name__}")
 
         # 定义固定寄存器节点集合（所有负数 index 对应的 Reg）
         fixed_regs: Set[int] = set()
@@ -403,7 +407,7 @@ class BruteRegAlloc(RegAlloc):
                 instr = loc.instr
                 uses = instr.getRead()
                 defs = instr.getWritten()
-                # print("[DEBUG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
+                print("[DEBUG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
 
                 # 判断 move 指令
                 is_move = False
@@ -836,14 +840,14 @@ class BruteRegAlloc(RegAlloc):
 
         # ---- 5. 遍历 CFG，生成指令 ----
         for (index, bb) in enumerate(graph.iterator()):
-            # print(f"[DEBUG reachable] index={index} reachable={graph.reachable(index)} label={bb.label}")
+            print(f"[DEBUG reachable] index={index} reachable={graph.reachable(index)} label={bb.label}")
             if bb.label is not None:
                 subEmitter.emitLabel(bb.label)  # 输出基本块标签
             if not graph.reachable(index):
                 continue  # 不可达块跳过
             for loc in bb.allSeq():
                 instr = loc.instr
-                # print(f"[DEBUG emit_colored_code] instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}")
+                print(f"[DEBUG emit_colored_code] instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}")
                 srcRegs = []
                 dstRegs = []
 
@@ -870,7 +874,7 @@ class BruteRegAlloc(RegAlloc):
 
                 # ---- 转换为原生指令并输出 ----
                 native = instr.toNative(dstRegs, srcRegs)
-                # print(f"[DEBUG emit_colored_code] native={native}")
+                print(f"[DEBUG emit_colored_code] native={native}")
                 subEmitter.emitAsm(native)
 
         # ---- 6. 输出函数 epilogue ----
