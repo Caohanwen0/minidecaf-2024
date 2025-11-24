@@ -59,7 +59,7 @@ class BruteRegAlloc(RegAlloc):
             self.bind(Temp(index), Riscv.ArgRegs[index])
             subEmitter.emitStoreToStack(Riscv.ArgRegs[index])
         for (index, bb) in enumerate(graph.iterator()):
-            print(f"[DEBUG reachable] index={index} reachable={graph.reachable(index)} label={bb.label}")
+            # print(f"[DEBUG reachable] index={index} reachable={graph.reachable(index)} label={bb.label}")
             if bb.label is not None:
                 subEmitter.emitLabel(bb.label)
             if graph.reachable(index):
