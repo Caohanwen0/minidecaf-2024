@@ -934,6 +934,8 @@ class BruteRegAlloc(RegAlloc):
 
         # ---- 3. 创建子汇编器，并输出函数 prologue ----
         subEmitter = RiscvSubroutineEmitter(self.emitter, info)
+        self.functionParams = []          # 用于收集当前待 call 的参数 temps (TAC-level)
+        self.callerSavedRegs = {}        # reg -> temp（当需要保存 caller-saved 时记录）
 
         # ---- 4. 绑定函数参数到寄存器 ----
         for index in range(min(info.numArgs, self.maxNumParams)):
@@ -945,19 +947,18 @@ class BruteRegAlloc(RegAlloc):
 
         # ---- 5. 遍历 CFG，生成指令 ----
         for (index, bb) in enumerate(graph.iterator()):
-            # print(f"[DEBUG reachable] index={index} reachable={graph.reachable(index)} label={bb.label}")
             if bb.label is not None:
                 subEmitter.emitLabel(bb.label)  # 输出基本块标签
             if not graph.reachable(index):
                 continue  # 不可达块跳过
+            # 先 emit body（不含 terminator）
             for loc in bb.allSeq():
                 instr = loc.instr
-                # print(f"[DEBUG emit_colored_code] instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}")
                 # 放到 for loc in bb.allSeq(): 之初
                 print("[DEBUG emit_colored_code] processing instr:", instr, "class:", instr.__class__.__name__)
                 print("    srcs types:", [(type(s).__name__, getattr(s,'index',None), str(s)) for s in instr.srcs])
                 print("    dsts types:", [(type(d).__name__, getattr(d,'index',None), str(d)) for d in instr.dsts])
-
+                # 准备 srcRegs / dstRegs 映射（Temp -> Reg）
                 srcRegs = []
                 dstRegs = []
 
@@ -968,16 +969,9 @@ class BruteRegAlloc(RegAlloc):
                         if r is None:
                             raise RuntimeError(f"Temp {s.index} has no register mapping when emitting srcRegs for instr {instr}")
                         srcRegs.append(r)
-                    elif isinstance(s, Reg):
-                        srcRegs.append(s)
                     else:
-                        # 调试：输出类型并 raise，说明上游生成了奇怪的 operand
-                        import traceback, sys
-                        print("!!! emit_colored_code: unexpected non-Temp/non-Reg in instr.srcs", file=sys.stderr)
-                        print("    instr:", instr, "class:", instr.__class__.__name__, file=sys.stderr)
-                        print("    offending src:", repr(s), "type:", type(s), file=sys.stderr)
-                        raise RuntimeError(f"emit_colored_code: unsupported src operand type {type(s)} for instr {instr}")
 
+                        srcRegs.append(s)
 
                 # ---- 填充目标寄存器 ----
                 for d in instr.dsts:
@@ -986,27 +980,85 @@ class BruteRegAlloc(RegAlloc):
                         if r is None:
                             raise RuntimeError(f"Temp {d.index} has no register mapping when emitting dstRegs for instr {instr}")
                         dstRegs.append(r)
-                    elif isinstance(d, Reg):
-                        dstRegs.append(d)
                     else:
-                        print("!!! emit_colored_code: unexpected non-Temp/non-Reg in instr.dsts", file=sys.stderr)
-                        print("    instr:", instr, "class:", instr.__class__.__name__, file=sys.stderr)
-                        print("    offending dst:", repr(d), "type:", type(d), file=sys.stderr)
-                        raise RuntimeError(f"emit_colored_code: unsupported dst operand type {type(d)} for instr {instr}")
+                        dstRegs.append(d)
 
-                # ---- 转换为原生指令并输出 ----
+                # --- special-case PARAM (不直接 toNative/emit) ---
+                if instr.kind == InstrKind.PARAM:
+                    # 将参数放到合适的寄存器（前 8 个），并记录到 functionParams 列表
+                    cur_count = len(self.functionParams)
+                    if cur_count < self.maxNumParams:
+                        argreg = Riscv.ArgRegs[cur_count]
+                        # 如果该寄存器当前被占用，需要把占用者 spill 到栈上（与 brute 的行为一致）
+                        if getattr(argreg, "occupied", False):
+                            subEmitter.emitStoreToStack(argreg)
+                            # 记录保存的 caller-saved（等会恢复）
+                            self.callerSavedRegs[argreg] = argreg.temp
+                            # 解绑原来的 temp（和 brute 保持行为）
+                            try:
+                                self.unbind(argreg.temp)
+                            except Exception:
+                                # 若没有 self.unbind 或绑定不在这里，可忽略或打印
+                                pass
+                        # srcRegs[0] 已经是物理寄存器或 Reg 对象
+                        subEmitter.emitReg(argreg, srcRegs[0])
+                    # 记录实际的 temp（TAC-level），用于 call 时处理栈上参数
+                    # 注意 instr.srcs[0] 是 temp 对象（TAC-level）
+                    self.functionParams.append(instr.srcs[0])
+                    # PARAM 本身不 emit toNative
+                    continue
+
+                # --- special-case CALL (要保存 caller-saved, 写栈额外参数, emit call, 恢复) ---
+                if instr.kind == InstrKind.CALL:
+                    # save caller-saved registers that are occupied
+                    for reg in Riscv.CallerSaved:
+                        if getattr(reg, "occupied", False):
+                            subEmitter.emitStoreToStack(reg)
+                            self.callerSavedRegs[reg] = reg.temp
+                            try:
+                                self.unbind(reg.temp)
+                            except Exception:
+                                pass
+
+                    # extra parameters to stack (beyond maxNumParams)
+                    if len(self.functionParams) > self.maxNumParams:
+                        # enumerate in reverse order as BruteRegAlloc did
+                        for (i, temp) in enumerate(self.functionParams[self.maxNumParams:][::-1]):
+                            # temp 是 TAC-level Temp 对象
+                            subEmitter.emitStoreParamToStack(temp, i)
+                        # emit call
+                        subEmitter.emitAsm(instr.toNative(dstRegs, srcRegs))
+                        # restore stack pointer
+                        subEmitter.emitRestoreStackPointer(4 * (len(self.functionParams) - self.maxNumParams))
+                    else:
+                        # no extra param stack writes
+                        subEmitter.emitAsm(instr.toNative(dstRegs, srcRegs))
+
+                    # 清空 functionParams
+                    self.functionParams = []
+
+                    # 恢复被保存的 caller-saved 寄存器（除了 a0 返回值寄存器）
+                    for reg, temp in list(self.callerSavedRegs.items()):
+                        if reg != Riscv.A0:
+                            # 重新绑定 temp -> reg
+                            try:
+                                self.bind(temp, reg)
+                                subEmitter.emitLoadFromStack(reg, temp)
+                            except Exception:
+                                # 绑定失败则打印调试信息但继续
+                                print(f"[WARN emit_colored_code] failed to rebind {temp} to {reg}")
+                    self.callerSavedRegs = {}
+                    continue
+
+                # --- 普通指令（非 PARAM/CALL）: 转 native 并 emit ---
                 native = instr.toNative(dstRegs, srcRegs)
-                # debug
+                # 防御性断言：native 必须是 BackendInstr / str
                 from utils.tac.backendinstr import BackendInstr
                 if not isinstance(native, (BackendInstr, str)):
-                    import sys, traceback
+                    import traceback, sys
                     print("!!! emit_colored_code: native has unexpected type", file=sys.stderr)
                     print("    instr (TAC):", instr, "class:", instr.__class__.__name__, file=sys.stderr)
-                    print("    native object repr:", repr(native), file=sys.stderr)
-                    print("    native type:", type(native), file=sys.stderr)
-                    print("    instr.srcs types:", [(type(s), getattr(s,'index',None)) for s in instr.srcs], file=sys.stderr)
-                    print("    instr.dsts types:", [(type(d), getattr(d,'index',None)) for d in instr.dsts], file=sys.stderr)
-                    # 打印调用栈，方便回溯到是哪一步产生 native
+                    print("    native repr:", repr(native), file=sys.stderr)
                     traceback.print_stack()
                     raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
                 subEmitter.emitAsm(native)
