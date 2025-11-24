@@ -46,37 +46,3 @@ class BackendInstr:
         self.dsts = dstRegs
         self.srcs = srcRegs
     
-    # stage 6
-    def getReadTemps(self) -> list[Temp]:
-        """
-        返回实际为 Temp 的 srcs 列表（对象），不包含 Reg / Label / 其它。
-        向后兼容：不改变 getRead() 的返回值（indices）。
-        """
-        res = []
-        for s in self.srcs:
-            # 只把 Temp 对象返回
-            if isinstance(s, Temp):
-                res.append(s)
-        return res
-
-    def getWrittenTemps(self) -> list[Temp]:
-        """
-        返回实际为 Temp 的 dsts 列表（对象）。
-        """
-        res = []
-        for d in self.dsts:
-            if isinstance(d, Temp):
-                res.append(d)
-        return res
-
-    def getReadTempIndices(self) -> list[int]:
-        """
-        convenience：返回仅由 Temp 组成的 src 索引列表（>=0），方便现有 build_ig 使用 temp 索引语义。
-        """
-        return [t.index for t in self.getReadTemps()]
-
-    def getWrittenTempIndices(self) -> list[int]:
-        """
-        convenience：返回仅由 Temp 组成的 dst 索引列表（>=0）。
-        """
-        return [t.index for t in self.getWrittenTemps()]

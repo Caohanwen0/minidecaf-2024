@@ -282,6 +282,7 @@ class BruteRegAlloc(RegAlloc):
         self.graph: Optional[CFG] = None
         self.func = None  # TACFunc, set when passed in accept()
 
+
     # -------------------------
     # accept: main entry
     # -------------------------
@@ -376,100 +377,69 @@ class BruteRegAlloc(RegAlloc):
                     live = live \ use(I)
                     for n in def(I) ∪ use(I):
                         moveList[n].add(I)
-                        worklistMoves.add(I)
-                    live = live ∪ def(I)
-                else:
-                    for d in def(I):
-                        for l in live:
-                            addEdge(l,d)
-                    live = use(I) ∪ (live \ def(I))
+                    worklistMoves.add(I)
+                live = live ∪ def(I)
+                for d in def(I):
+                    for l in live:
+                        addEdge(l,d)
+                live = use(I) ∪ (live \ def(I))
         另外：会把所有出现在程序中的 temps 建成节点，并且给每个节点设置 move_list、degree、significant 等属性
         """
-        # new interference graph
         ig = InterferenceGraph()
-
-        # helper: collect all temporaries that appear and collect moves
         moves_set: Set[Move] = set()
 
-        # iterate over each basic block
-        for bb in graph.nodes:
-            # We rely on LivenessAnalyzer having set bb.liveOut and each loc.liveIn/liveOut
-            # start with live = copy of bb.liveOut
-            # But to be robust, if loc.liveOut not present, try to compute from bb.liveOut
-            try:
-                live: Set[int] = set(bb.liveOut)
-            except Exception:
-                live = set()
+        # 定义固定寄存器节点集合（所有负数 index 对应的 Reg）
+        fixed_regs: Set[int] = set()
+        for reg in Riscv.AllocatableRegs:
+            fixed_regs.add(reg.index)  # 所有 Reg.index 都是负数
 
-            # iterate instructions in reverse (backwards)
+        for bb in graph.nodes:
+            live: Set[int] = set(getattr(bb, "liveOut", set()))
+
             for loc in bb.backwardIterator():
                 instr = loc.instr
-                # Extract uses and defs as temp.index lists
-                uses = instr.getRead()  # list of temp.index
+                uses = instr.getRead()
                 defs = instr.getWritten()
                 print("[DEBUG build_ig] instr:", instr, " uses:", uses, " defs:", defs, "class:", instr.__class__.__name__)
 
-                # Determine whether this is a move instruction.
-                # Heuristic:
-                # - If it's an Assign (dst = src) it's definitely a move;
-                # - Else if instr has exactly one dst and one src and instr.__class__ not Binary/Unary, treat as possible move.
-                # - If TAC provides isMoveInstruction(), use that.
+                # 判断 move 指令
                 is_move = False
-                # prefer explicit method
                 if hasattr(instr, "isMoveInstruction") and callable(getattr(instr, "isMoveInstruction")):
                     try:
                         is_move = instr.isMoveInstruction()
                     except Exception:
                         is_move = False
-                else:
-                    # direct class check
-                    if isinstance(instr, Assign):
-                        is_move = True
-                    else:
-                        # conservative check: exactly 1 def and 1 use and not a binary/unary op
-                        if (len(defs) == 1) and (len(uses) == 1):
-                            # if it's Param/Call/Return etc, don't treat as move
-                            if isinstance(instr, (Param, Call, Return, Unary, Binary, LoadImm4)):
-                                is_move = False
-                            else:
-                                # fallback treat as move (rare)
-                                is_move = False
 
                 if is_move:
-                    # build Move abstraction
-                    # we take src = first use, dst = first def
+                    # 对 move 指令，先从 live 中移除 src
+                    for u in uses:
+                        live.discard(u)
+                    # 建立 Move 并收集
                     if len(uses) >= 1 and len(defs) >= 1:
                         mv = Move(instr, uses[0], defs[0])
                         moves_set.add(mv)
-                        # mark nodes present
-                        n_src = ig.add_node(uses[0])
-                        n_dst = ig.add_node(defs[0])
-                        # add this move to their lists (InterferenceGraph.add_move will link)
+                        ig.add_node(uses[0])
+                        ig.add_node(defs[0])
                         ig.add_move(mv)
-                    # update live: remove source from live (per Build pseudo)
-                    for u in uses:
-                        if u in live:
-                            live.discard(u)
-                    # then add defs to live as in pseudo
-                    for d in defs:
-                        live.add(d)
-                else:
-                    # for each def d, add edges between d and all live nodes
-                    for d in defs:
-                        dnode = ig.add_node(d)
-                        for l in list(live):
-                            lnode = ig.add_node(l)
-                            ig.add_edge(lnode, dnode)
-                    # live = use ∪ (live - def)
-                    for d in defs:
-                        if d in live:
-                            live.discard(d)
-                    for u in uses:
-                        live.add(u)
 
-        # Now we've scanned all basic blocks; finalize ig:
-        # Add all nodes that possibly were not added yet (scan graph for all temps)
-        # We'll scan all locs and ensure nodes exist for each temp index encountered.
+                # 对每个 def d，添加与 live 的干涉边
+                for d in defs:
+                    dnode = ig.add_node(d)
+                    # 与 live 中所有 temp 干涉
+                    for l in list(live):
+                        lnode = ig.add_node(l)
+                        ig.add_edge(lnode, dnode)
+                    # 与所有固定寄存器干涉（index < 0 的 Reg）
+                    for reg_idx in fixed_regs:
+                        ig.add_edge(ig.add_node(reg_idx), dnode)
+
+                # 更新 live 集合：live = use ∪ (live - def)
+                for d in defs:
+                    live.discard(d)
+                for u in uses:
+                    live.add(u)
+
+        # 确保所有 Temp 都在节点列表中
         for bb in graph.nodes:
             for loc in bb.iterator():
                 for i in loc.instr.getRead():
@@ -477,24 +447,25 @@ class BruteRegAlloc(RegAlloc):
                 for j in loc.instr.getWritten():
                     ig.add_node(j)
 
-        # Link moves to nodes properly (some moves may have been created before nodes existed)
-        for mv in list(moves_set):
+        # 绑定 moves 到节点
+        for mv in moves_set:
             mv.src_node = ig.get_node(mv.src_idx)
             mv.dst_node = ig.get_node(mv.dst_idx)
-            if mv.src_node is not None:
+            if mv.src_node:
                 mv.src_node.move_list.add(mv)
-            if mv.dst_node is not None:
+            if mv.dst_node:
                 mv.dst_node.move_list.add(mv)
 
-        # mark significant-degree for nodes (degree >= K)
+        # 标记 significant
         for idx in ig.all_node_indices():
             node = ig.get_node(idx)
             node.significant = (node.degree() >= self.K)
 
-        # persist results into self
+        # 保存结果
         self.ig = ig
-        # initialize worklist moves set
         self.worklist_moves = set(moves_set)
+
+
 
     # -------------------------
     # mk_worklist: 初始化工作集（把 initial 分配入 simplify/freeze/spill）
@@ -873,24 +844,23 @@ class BruteRegAlloc(RegAlloc):
 
                 # ---- 填充源寄存器 ----
                 for s in instr.srcs:
-                    if isinstance(s, Temp):
+                    if isinstance(s, Temp) and s.index >= 0:
                         r = temp2reg.get(s.index, None)
                         if r is None:
-                            # spilled 或未分配颜色时 fallback 到临时寄存器 T0
-                            # r = Riscv.T0
-                            raise RuntimeError(f"Spill happens; IRC: temp {s.index} has no assigned register in emit_colored_code")
+                            r = Riscv.T0
                         srcRegs.append(r)
                     else:
-                        srcRegs.append(s)  # 已经是物理寄存器
+                        srcRegs.append(s)
 
                 # ---- 填充目标寄存器 ----
                 for d in instr.dsts:
-                    if isinstance(d, Temp):
+                    if isinstance(d, Temp) and d.index >= 0:  # 普通 temp
                         r = temp2reg.get(d.index, None)
                         if r is None:
                             r = Riscv.T0
                         dstRegs.append(r)
                     else:
+                        # 已分配寄存器或负数 index，直接用原本的对象
                         dstRegs.append(d)
 
                 # ---- 转换为原生指令并输出 ----

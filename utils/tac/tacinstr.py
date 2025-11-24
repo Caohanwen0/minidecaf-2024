@@ -51,6 +51,7 @@ class TACInstr:
     def accept(self, v: TACVisitor) -> None:
         pass
     
+    # stage 6
     def isMoveInstruction(self) -> bool: # stage 6
         """
         默认返回 False。某些 TAC 指令（例如 Assign）会覆盖为 True。
