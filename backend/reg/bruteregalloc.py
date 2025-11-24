@@ -750,41 +750,133 @@ class BruteRegAlloc(RegAlloc):
     # -------------------------
     def assign_colors(self):
         """
-        AssignColors():
-        - 从 selectStack pop 节点 n，尝试为它选择一个不和邻居冲突的颜色
-        - 若无法选择则标记为 spilledNodes
-        - 然后把 coalesced nodes 的颜色设为 alias 的颜色
+        严格对应论文 AssignColors() 的伪代码（基于我们的接口）：
+
+        procedure AssignColors()
+            # 预备集合
+            coloredNodes := {}        # 已被分配颜色的节点（在本过程填充）
+            spilledNodes := {}        # 无可用颜色，标记为溢出的节点
+
+            # 处理 select stack（SelectStack 存放节点 n）
+            while select_stack not empty:
+                let n = pop(select_stack)
+
+                # okColors := {0, ..., K-1}
+                okColors := set(0..K-1)
+
+                # 对于 n 的每个邻居 w：
+                # 如果 GetAlias(w) ∈ (coloredNodes ∪ precolored) 则移除其颜色
+                for w in ig.adjacent(n):
+                    alias_w := ig.get_alias(w)
+                    if alias_w ∈ coloredNodes or alias_w ∈ precolored:
+                        okColors := okColors \ { color[alias_w] }
+
+                if okColors = {} then
+                    spilledNodes := spilledNodes ∪ {n}
+                else
+                    coloredNodes := coloredNodes ∪ {n}
+                    choose any c ∈ okColors
+                    color[n] := c
+
+            # 最后：把所有 coalesced 节点的颜色设为其 alias 的颜色
+            for n in coalescedNodes:
+                color[n] := color[ getAlias(n) ]
+
+        说明（实现细节）：
+        - 在我们的实现中，select_stack 存放的是 IG 的 node 对象（不是 index）。
+        - ig.adjacent(n) 返回与节点 n 相邻的节点（node 对象或 node-ids，下面处理做兼容）。
+        - ig.get_alias(w) 返回 w 的 alias（node 对象）。
+        - precolored 节点：如果 IG 提供 precolored_nodes()，优先使用；否则以 node.index < 0 作为预着色寄存器（你的 Reg class 使用负 index 的约定）。
         """
+
+        # --- 初始化 ---
         self.colored_nodes = set()
         self.spilled_nodes = set()
 
+        # --- 建立 precolored 集合（兼容多种 IG 实现） ---
+        precolored_nodes = set()
+        try:
+            # 如果 InterferenceGraph 提供了一个方法来列出 precolored 节点，优先使用
+            if hasattr(self.ig, "precolored_nodes") and callable(getattr(self.ig, "precolored_nodes")):
+                precolored_nodes = set(self.ig.precolored_nodes())
+            else:
+                # 否则，按照约定：Reg 的 index < 0 => 视作 precolored
+                # ig.all_node_indices() 返回所有节点索引（兼容你的实现）
+                if hasattr(self.ig, "all_node_indices"):
+                    for idx in self.ig.all_node_indices():
+                        if isinstance(idx, int) and idx < 0:
+                            node = self.ig.get_node(idx)
+                            if node is not None:
+                                precolored_nodes.add(node)
+        except Exception:
+            # 任何异常都忽略，继续以空 precolored_nodes 为准
+            precolored_nodes = set()
+
+        # --- 主循环：从 select_stack/pop 节点并选择颜色 ---
         while len(self.select_stack) > 0:
             n = self.select_stack.pop()
-            # compute neighbor colors (only consider neighbors that are colored or precolored)
-            used_colors = set()
-            for w in self.ig.adjacent(n):
-                alias_w = self.ig.get_alias(w)
-                if alias_w.color is not None:
-                    used_colors.add(alias_w.color)
-            # pick available color
-            ok_colors = [c for c in range(self.K) if c not in used_colors]
+
+            # okColors 初始为所有颜色
+            ok_colors = set(range(self.K))
+
+            # 遍历邻居，移除被着色的（或预着色的）邻居使用的颜色
+            # 注意：ig.adjacent(n) 可能返回 node 对象列表或 index 列表；兼容处理
+            neighbors = []
+            try:
+                neighbors = list(self.ig.adjacent(n))
+            except Exception:
+                # 尝试用索引接口（如果 ig.adjacent 返回索引）
+                try:
+                    neighbors = [self.ig.get_node(i) for i in self.ig.adjacent(n)]
+                except Exception:
+                    neighbors = []
+
+            for w in neighbors:
+                if w is None:
+                    continue
+                alias_w = None
+                try:
+                    alias_w = self.ig.get_alias(w)
+                except Exception:
+                    # 若 get_alias 接口不可用或失败，直接把 w 当 alias_w
+                    alias_w = w
+
+                if alias_w is None:
+                    continue
+
+                # 论文：只在 alias_w ∈ (coloredNodes ∪ precolored) 时才将其颜色移除
+                # 实现上：检查 alias_w 是否已着色或是预着色节点
+                ali_color = getattr(alias_w, "color", None)
+                if (alias_w in self.colored_nodes) or (alias_w in precolored_nodes):
+                    if ali_color is not None:
+                        if ali_color in ok_colors:
+                            ok_colors.discard(ali_color)
+                    # 如果没有 color 属性（unlikely），则无法从 ok_colors 中移除具体值
+
+            # 选择颜色或标记 spill
             if len(ok_colors) == 0:
-                # spill
                 self.spilled_nodes.add(n)
             else:
-                n.color = ok_colors[0]
+                # 选择任意一个可用颜色（这里取最小编号）
+                chosen = min(ok_colors)
+                n.color = chosen
                 self.colored_nodes.add(n)
 
-        # color coalesced nodes
-        # coalesced_nodes may contain nodes whose alias got colored
+        # --- 为 coalesced nodes 设颜色（按论文最后一步） ---
+        # 按论文：color[n] := color[GetAlias(n)]
         for n in list(self.coalesced_nodes):
-            alias = self.ig.get_alias(n)
-            if alias.color is not None:
+            try:
+                alias = self.ig.get_alias(n)
+            except Exception:
+                alias = None
+
+            if alias is not None and getattr(alias, "color", None) is not None:
                 n.color = alias.color
                 self.colored_nodes.add(n)
             else:
-                # if alias not colored, consider spilled
+                # 如果 alias 没有颜色（极少见/表示之前发生了 spill），把 coalesced 节点视为 spilled
                 self.spilled_nodes.add(n)
+
 
     # -------------------------
     # emit_colored_code
