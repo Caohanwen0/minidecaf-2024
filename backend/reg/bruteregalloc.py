@@ -955,9 +955,9 @@ class BruteRegAlloc(RegAlloc):
             for loc in bb.allSeq():
                 instr = loc.instr
                 # 放到 for loc in bb.allSeq(): 之初
-                print("[DEBUG emit_colored_code] processing instr:", instr, "class:", instr.__class__.__name__)
-                print("    srcs types:", [(type(s).__name__, getattr(s,'index',None), str(s)) for s in instr.srcs])
-                print("    dsts types:", [(type(d).__name__, getattr(d,'index',None), str(d)) for d in instr.dsts])
+                # print("[DEBUG emit_colored_code] processing instr:", instr, "class:", instr.__class__.__name__, "kind:", getattr(instr, "kind", None))
+                # print("    srcs types:", [(type(s).__name__, getattr(s,'index',None), str(s)) for s in instr.srcs])
+                # print("    dsts types:", [(type(d).__name__, getattr(d,'index',None), str(d)) for d in instr.dsts])
                 # 准备 srcRegs / dstRegs 映射（Temp -> Reg）
                 srcRegs = []
                 dstRegs = []
@@ -1092,23 +1092,74 @@ class BruteRegAlloc(RegAlloc):
                     else:
                         dstRegs.append(d)
 
-                native = instr.toNative(dstRegs, srcRegs)
-                # print(f"[DEBUG emit_colored_code] terminator native={native}")
-                # debug
-                from utils.tac.backendinstr import BackendInstr
-                if not isinstance(native, (BackendInstr, str)):
-                    import sys, traceback
-                    print("!!! emit_colored_code: native has unexpected type", file=sys.stderr)
-                    print("    instr (TAC):", instr, "class:", instr.__class__.__name__, file=sys.stderr)
-                    print("    native object repr:", repr(native), file=sys.stderr)
-                    print("    native type:", type(native), file=sys.stderr)
-                    print("    instr.srcs types:", [(type(s), getattr(s,'index',None)) for s in instr.srcs], file=sys.stderr)
-                    print("    instr.dsts types:", [(type(d), getattr(d,'index',None)) for d in instr.dsts], file=sys.stderr)
-                    # 打印调用栈，方便回溯到是哪一步产生 native
-                    traceback.print_stack()
-                    raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
-                subEmitter.emitAsm(native)
 
+                # Special-case: PARAM
+                if getattr(instr, "kind", None) == InstrKind.PARAM:
+                    # handle same as allocForParam: move param into ArgRegs or mark for stack
+                    cur_count = len(self.functionParams)
+                    if cur_count < self.maxNumParams:
+                        targ = Riscv.ArgRegs[cur_count]
+                        if getattr(targ, "occupied", False):
+                            subEmitter.emitStoreToStack(targ)
+                            self.callerSavedRegs[targ] = targ.temp
+                            try:
+                                self.unbind(targ.temp)
+                            except Exception:
+                                pass
+                        # srcRegs[0] 已映射为 Reg 或 被映射的物理寄存器
+                        subEmitter.emitReg(targ, srcRegs[0])
+                    self.functionParams.append(instr.srcs[0])
+                    # 不调用 toNative，也不 emitAsm，结束 terminator 处理
+                    continue
+
+                # Special-case: CALL
+                if getattr(instr, "kind", None) == InstrKind.CALL:
+                    # save caller-saved
+                    for reg in Riscv.CallerSaved:
+                        if getattr(reg, "occupied", False):
+                            subEmitter.emitStoreToStack(reg)
+                            self.callerSavedRegs[reg] = reg.temp
+                            try:
+                                self.unbind(reg.temp)
+                            except Exception:
+                                pass
+
+                    # extra params to stack if any
+                    if len(self.functionParams) > self.maxNumParams:
+                        for (i, temp) in enumerate(self.functionParams[self.maxNumParams:][::-1]):
+                            subEmitter.emitStoreParamToStack(temp, i)
+                        subEmitter.emitAsm(instr.toNative(dstRegs, srcRegs))
+                        subEmitter.emitRestoreStackPointer(4 * (len(self.functionParams) - self.maxNumParams))
+                    else:
+                        subEmitter.emitAsm(instr.toNative(dstRegs, srcRegs))
+
+                    self.functionParams = []
+
+                    # recover caller-saved (not overwriting a0)
+                    for reg, temp in list(self.callerSavedRegs.items()):
+                        if reg != Riscv.A0:
+                            try:
+                                self.bind(temp, reg)
+                                subEmitter.emitLoadFromStack(reg, temp)
+                            except Exception:
+                                print(f"[WARN emit_colored_code] fail rebind {temp} -> {reg}")
+                    self.callerSavedRegs = {}
+                    continue
+
+                # Otherwise: only emit if this instr is actually a branch/jump/ret/other terminator
+                if getattr(instr, "kind", None) in (InstrKind.JMP, InstrKind.COND_JMP, InstrKind.RET):
+                    native = instr.toNative(dstRegs, srcRegs)
+                    # defensive check: native should be backendinstr or string
+                    if not isinstance(native, (BackendInstr, str)):
+                        print("!!! emit_colored_code: unexpected terminator native type:", type(native), repr(native))
+                        raise RuntimeError("emit_colored_code terminator: native is not BackendInstr/str")
+                    subEmitter.emitAsm(native)
+                else:
+                    # 如果最后一条既不是 PARAM/CALL，也不是跳转/返回，说明我们不应该在这里把它当作 terminator。
+                    # 可能是 CFG 构建时把某些指令放在了最后（例如 PARAM）——这种情况已经在上面 special-case 处理过。
+                    # 对于安全起见，打印 warning 并跳过（或根据需要改为 raise）
+                    print(f"[WARN emit_colored_code] last_loc is not a terminator (kind={getattr(instr,'kind',None)}). Skipping emit here.")
+                    # 不 emit
 
         # ---- 6. 输出函数 epilogue ----
         subEmitter.emitFunc()
