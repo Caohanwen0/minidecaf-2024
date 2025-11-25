@@ -1002,8 +1002,7 @@ class BruteRegAlloc(RegAlloc):
                                 pass
                         # srcRegs[0] 已经是物理寄存器或 Reg 对象
                         subEmitter.emitReg(argreg, srcRegs[0])
-                    # 记录实际的 temp（TAC-level），用于 call 时处理栈上参数
-                    # 注意 instr.srcs[0] 是 temp 对象（TAC-level）
+                    # 记录实际的 temp（TAC-level），用于 call 时处理栈上参数. 注意 instr.srcs[0] 是 temp 对象（TAC-level）
                     self.functionParams.append(instr.srcs[0])
                     # PARAM 本身不 emit toNative
                     continue
@@ -1055,13 +1054,9 @@ class BruteRegAlloc(RegAlloc):
                 # 防御性断言：native 必须是 BackendInstr / str
                 from utils.tac.backendinstr import BackendInstr
                 if not isinstance(native, (BackendInstr, str)):
-                    import traceback, sys
-                    print("!!! emit_colored_code: native has unexpected type", file=sys.stderr)
-                    print("    instr (TAC):", instr, "class:", instr.__class__.__name__, file=sys.stderr)
-                    print("    native repr:", repr(native), file=sys.stderr)
-                    traceback.print_stack()
                     raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
-                subEmitter.emitAsm(native)
+                if not ((len(srcRegs) == 1) and (len(dstRegs) == 1) and (srcRegs[0] is dstRegs[0])):
+                    subEmitter.emitAsm(native)
 
             # ---- 处理 basic block 的 terminator（如果有） ----
             # Brute 版本里会在 body 之后显式 allocForLoc(bb.locs[-1]) 来生成 terminator，
@@ -1151,7 +1146,6 @@ class BruteRegAlloc(RegAlloc):
                     native = instr.toNative(dstRegs, srcRegs)
                     # defensive check: native should be backendinstr or string
                     if not isinstance(native, (BackendInstr, str)):
-                        print("!!! emit_colored_code: unexpected terminator native type:", type(native), repr(native))
                         raise RuntimeError("emit_colored_code terminator: native is not BackendInstr/str")
                     subEmitter.emitAsm(native)
                 else:
@@ -1159,7 +1153,6 @@ class BruteRegAlloc(RegAlloc):
                     # 可能是 CFG 构建时把某些指令放在了最后（例如 PARAM）——这种情况已经在上面 special-case 处理过。
                     # 对于安全起见，打印 warning 并跳过（或根据需要改为 raise）
                     print(f"[WARN emit_colored_code] last_loc is not a terminator (kind={getattr(instr,'kind',None)}). Skipping emit here.")
-                    # 不 emit
 
         # ---- 6. 输出函数 epilogue ----
         subEmitter.emitFunc()
