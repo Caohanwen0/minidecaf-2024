@@ -932,6 +932,22 @@ class BruteRegAlloc(RegAlloc):
                 # spilled 节点或者未分配颜色的节点 fallback 为 None
                 raise RuntimeError(f"IRC: temp {idx} has no color in emit_colored_code")
 
+        for tindex, preg in list(temp2reg.items()):
+            # only bind for real temps (non-negative indices)
+            try:
+                if isinstance(tindex, int) and tindex >= 0:
+                    # create a Temp object to bind; this mirrors what brute allocator does
+                    tmpobj = Temp(tindex)
+                    # avoid rebinding arg regs twice (bind may already have been called for args below)
+                    try:
+                        self.bind(tmpobj, preg)
+                    except Exception:
+                        # defensive fallback in case bind raises; set flags manually
+                        preg.occupied = True
+                        preg.temp = tmpobj
+            except Exception:
+                print(f"[WARN emit_colored_code] failed to bind temp {tindex} -> {preg}")
+
         # ---- 3. 创建子汇编器，并输出函数 prologue ----
         subEmitter = RiscvSubroutineEmitter(self.emitter, info)
         self.functionParams = []          # 用于收集当前待 call 的参数 temps (TAC-level)
@@ -1147,7 +1163,8 @@ class BruteRegAlloc(RegAlloc):
                     # defensive check: native should be backendinstr or string
                     if not isinstance(native, (BackendInstr, str)):
                         raise RuntimeError("emit_colored_code terminator: native is not BackendInstr/str")
-                    subEmitter.emitAsm(native)
+                    if not ((len(srcRegs) == 1) and (len(dstRegs) == 1) and (srcRegs[0] is dstRegs[0])):
+                        subEmitter.emitAsm(native)
                 else:
                     # 如果最后一条既不是 PARAM/CALL，也不是跳转/返回，说明我们不应该在这里把它当作 terminator。
                     # 可能是 CFG 构建时把某些指令放在了最后（例如 PARAM）——这种情况已经在上面 special-case 处理过。
