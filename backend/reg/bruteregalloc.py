@@ -1071,8 +1071,7 @@ class BruteRegAlloc(RegAlloc):
                 from utils.tac.backendinstr import BackendInstr
                 if not isinstance(native, (BackendInstr, str)):
                     raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
-                if not ((len(srcRegs) == 1) and (len(dstRegs) == 1) and (srcRegs[0] is dstRegs[0])):
-                    subEmitter.emitAsm(native)
+                subEmitter.emitAsm(native)
 
             # ---- 处理 basic block 的 terminator（如果有） ----
             # Brute 版本里会在 body 之后显式 allocForLoc(bb.locs[-1]) 来生成 terminator，
@@ -1163,8 +1162,7 @@ class BruteRegAlloc(RegAlloc):
                     # defensive check: native should be backendinstr or string
                     if not isinstance(native, (BackendInstr, str)):
                         raise RuntimeError("emit_colored_code terminator: native is not BackendInstr/str")
-                    if not ((len(srcRegs) == 1) and (len(dstRegs) == 1) and (srcRegs[0] is dstRegs[0])):
-                        subEmitter.emitAsm(native)
+                    subEmitter.emitAsm(native)
                 else:
                     # 如果最后一条既不是 PARAM/CALL，也不是跳转/返回，说明我们不应该在这里把它当作 terminator。
                     # 可能是 CFG 构建时把某些指令放在了最后（例如 PARAM）——这种情况已经在上面 special-case 处理过。
