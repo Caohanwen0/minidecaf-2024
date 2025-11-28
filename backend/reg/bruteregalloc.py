@@ -890,6 +890,7 @@ class BruteRegAlloc(RegAlloc):
                 self.spilled_nodes.add(n)
 
 
+
     # -------------------------
     # emit_colored_code
     # -------------------------
@@ -911,74 +912,78 @@ class BruteRegAlloc(RegAlloc):
         5. 遍历 CFG 的基本块和指令，生成每条 TAC 指令对应的 RISC-V 指令
         6. 输出函数 epilogue
         """
+
+        # 在函数开头（或靠前），添加一个小开关以便打开/关闭调试输出
+        DEBUG_EMIT = True
+
+        # 在 emit_colored_code 的开头加几行 debug（查看 assignment/coloring 情况）
+        if DEBUG_EMIT:
+            try:
+                print("[DEBUG emit_colored_code] color mapping (temp -> reg):")
+                for tidx, preg in temp2reg.items():
+                    print(f"  temp {tidx} -> {preg} (temp_field={getattr(preg,'temp',None)}, occupied={getattr(preg,'occupied',False)})")
+            except Exception:
+                pass
+            
         # ---- 1. 映射颜色到物理寄存器 ----
-        alloc_regs = self.emitter.allocatableRegs  # 可分配寄存器列表
+        alloc_regs = self.emitter.allocatableRegs
         if len(alloc_regs) < self.K:
             raise RuntimeError("Not enough physical registers found vs K")
 
-        color2reg = {}
-        for c in range(self.K):
-            # color 0..K-1 映射到具体寄存器
-            color2reg[c] = alloc_regs[c]
+        color2reg = {c: alloc_regs[c] for c in range(self.K)}
 
-        # ---- 2. 构建 temp.index -> Reg 映射 ----
-        temp2reg: Dict[int, Optional[Reg]] = {}
-        for idx in self.ig.all_node_indices():   # 遍历干涉图中的每个节点
+        # ---- 2. temp.index -> Reg 映射 ----
+        temp2reg: Dict[int, Reg] = {}
+        for idx in self.ig.all_node_indices():
             node = self.ig.get_node(idx)
             if node is not None and node.color is not None:
-                # 通过节点颜色映射到物理寄存器
                 temp2reg[idx] = color2reg[node.color]
             else:
-                # spilled 节点或者未分配颜色的节点 fallback 为 None
                 raise RuntimeError(f"IRC: temp {idx} has no color in emit_colored_code")
 
-        for tindex, preg in list(temp2reg.items()):
-            # only bind for real temps (non-negative indices)
-            try:
-                if isinstance(tindex, int) and tindex >= 0:
-                    # create a Temp object to bind; this mirrors what brute allocator does
-                    tmpobj = Temp(tindex)
-                    # avoid rebinding arg regs twice (bind may already have been called for args below)
-                    try:
-                        self.bind(tmpobj, preg)
-                    except Exception:
-                        # defensive fallback in case bind raises; set flags manually
-                        preg.occupied = True
-                        preg.temp = tmpobj
-            except Exception:
-                print(f"[WARN emit_colored_code] failed to bind temp {tindex} -> {preg}")
+        # ---- 2.5: ensure reg.temp exists for emitter helpers (no bind/unbind!) ----
+        from utils.tac.temp import Temp as TAC_Temp
+        for tidx, preg in list(temp2reg.items()):
+            if isinstance(tidx, int) and tidx >= 0:
+                if getattr(preg, "temp", None) is None:
+                    preg.temp = TAC_Temp(tidx)
+                preg.occupied = True
 
-        # ---- 3. 创建子汇编器，并输出函数 prologue ----
+        # ---- 3. subEmitter / state init ----
         subEmitter = RiscvSubroutineEmitter(self.emitter, info)
-        self.functionParams = []          # 用于收集当前待 call 的参数 temps (TAC-level)
-        self.callerSavedRegs = {}        # reg -> temp（当需要保存 caller-saved 时记录）
+        self.functionParams = []            # list of TAC Temp objects for current call site
+        self.callerSavedRegs = {}           # dict: Reg -> Temp (or None)
 
-        # ---- 4. 绑定函数参数到寄存器 ----
+        # ---- 4. 函数入参（只更新 temp2reg / 保证 argreg.temp，不调用 bind） ----
         for index in range(min(info.numArgs, self.maxNumParams)):
-            arg_temp = Temp(index)  # 参数 temp 的 index 与参数序号一致
+            arg_temp = TAC_Temp(index)
             temp2reg[arg_temp.index] = Riscv.ArgRegs[index]
-            self.bind(arg_temp, Riscv.ArgRegs[index])
-            # emitStoreToStack 会安全地将寄存器内容存入栈帧
-            subEmitter.emitStoreToStack(Riscv.ArgRegs[index])
+            argreg = Riscv.ArgRegs[index]
+            if getattr(argreg, "temp", None) is None:
+                argreg.temp = arg_temp
+            argreg.occupied = True
+            # 与 brute 行为一致：将当前 ArgReg 值存到栈（emitter 负责 slot 定位）
+            subEmitter.emitStoreToStack(argreg)
 
-        # ---- 5. 遍历 CFG，生成指令 ----
+        # ---- 5. 遍历 CFG 生成代码 ----
+        from utils.tac.backendinstr import BackendInstr
+
         for (index, bb) in enumerate(graph.iterator()):
             if bb.label is not None:
-                subEmitter.emitLabel(bb.label)  # 输出基本块标签
+                subEmitter.emitLabel(bb.label)
             if not graph.reachable(index):
-                continue  # 不可达块跳过
-            # 先 emit body（不含 terminator）
+                continue
+
+            # body (不含 terminator)
             for loc in bb.allSeq():
                 instr = loc.instr
-                # 放到 for loc in bb.allSeq(): 之初
-                # print("[DEBUG emit_colored_code] processing instr:", instr, "class:", instr.__class__.__name__, "kind:", getattr(instr, "kind", None))
-                # print("    srcs types:", [(type(s).__name__, getattr(s,'index',None), str(s)) for s in instr.srcs])
-                # print("    dsts types:", [(type(d).__name__, getattr(d,'index',None), str(d)) for d in instr.dsts])
-                # 准备 srcRegs / dstRegs 映射（Temp -> Reg）
+            live_here = getattr(loc, "liveIn", set())
+            if DEBUG_EMIT:
+                print(f"[DEBUG emit_colored_code] bb={index} loc_instr={instr} liveIn={live_here}")
+
+                # map srcs/dsts
                 srcRegs = []
                 dstRegs = []
-
-                # ---- 填充源寄存器 ----
                 for s in instr.srcs:
                     if isinstance(s, Temp) and s.index >= 0:
                         r = temp2reg.get(s.index, None)
@@ -986,10 +991,7 @@ class BruteRegAlloc(RegAlloc):
                             raise RuntimeError(f"Temp {s.index} has no register mapping when emitting srcRegs for instr {instr}")
                         srcRegs.append(r)
                     else:
-
                         srcRegs.append(s)
-
-                # ---- 填充目标寄存器 ----
                 for d in instr.dsts:
                     if isinstance(d, Temp) and d.index >= 0:
                         r = temp2reg.get(d.index, None)
@@ -999,89 +1001,77 @@ class BruteRegAlloc(RegAlloc):
                     else:
                         dstRegs.append(d)
 
-                # --- special-case PARAM (不直接 toNative/emit) ---
-                if instr.kind == InstrKind.PARAM:
-                    # 将参数放到合适的寄存器（前 8 个），并记录到 functionParams 列表
+                # PARAM: move value into arg reg (or record for stack)
+                if getattr(instr, "kind", None) == InstrKind.PARAM:
                     cur_count = len(self.functionParams)
                     if cur_count < self.maxNumParams:
-                        argreg = Riscv.ArgRegs[cur_count]
-                        # 如果该寄存器当前被占用，需要把占用者 spill 到栈上（与 brute 的行为一致）
-                        if getattr(argreg, "occupied", False):
-                            subEmitter.emitStoreToStack(argreg)
-                            # 记录保存的 caller-saved（等会恢复）
-                            self.callerSavedRegs[argreg] = argreg.temp
-                            # 解绑原来的 temp（和 brute 保持行为）
-                            try:
-                                self.unbind(argreg.temp)
-                            except Exception:
-                                # 若没有 self.unbind 或绑定不在这里，可忽略或打印
-                                pass
-                        # srcRegs[0] 已经是物理寄存器或 Reg 对象
-                        subEmitter.emitReg(argreg, srcRegs[0])
-                    # 记录实际的 temp（TAC-level），用于 call 时处理栈上参数. 注意 instr.srcs[0] 是 temp 对象（TAC-level）
+                        targ = Riscv.ArgRegs[cur_count]
+                        # **改动：只有当 targ.temp.index 在 live_here 时才存**
+                        targ_temp = getattr(targ, "temp", None)
+                        targ_temp_index = getattr(targ_temp, "index", None) if targ_temp is not None else None
+                        # 若 targ 被占，先把它当前的值保存到栈（记录是谁）
+                        if getattr(targ, "occupied", False) and (targ_temp_index is not None) and (targ_temp_index in live_here):
+                            if DEBUG_EMIT:
+                                print(f"[DEBUG emit_colored_code] saving argreg {targ} holding temp {targ_temp_index} at loc because it's live_in")
+                            subEmitter.emitStoreToStack(targ)
+                            self.callerSavedRegs[targ] = targ_temp
+                        # emitReg: 把 srcRegs[0] 的值放到 targ
+                        subEmitter.emitReg(targ, srcRegs[0])
+                        # 确保 targ.temp 指向 param 的 TAC temp（便于可能的 restore）
+                        if getattr(targ, "temp", None) is None and isinstance(instr.srcs[0], Temp):
+                            targ.temp = TAC_Temp(instr.srcs[0].index)
+                            targ.occupied = True
+                    # 记录 TAC-level temp，call 时用于写栈参数
                     self.functionParams.append(instr.srcs[0])
-                    # PARAM 本身不 emit toNative
                     continue
 
-                # --- special-case CALL (要保存 caller-saved, 写栈额外参数, emit call, 恢复) ---
-                if instr.kind == InstrKind.CALL:
-                    # save caller-saved registers that are occupied
+                # CALL: 保存 caller-saved，写超出寄存器参数到栈，emit call，restore
+                if getattr(instr, "kind", None) == InstrKind.CALL:
+                    # save caller-saved regs (但不 unbind)
                     for reg in Riscv.CallerSaved:
                         if getattr(reg, "occupied", False):
-                            subEmitter.emitStoreToStack(reg)
-                            self.callerSavedRegs[reg] = reg.temp
-                            try:
-                                self.unbind(reg.temp)
-                            except Exception:
-                                pass
-
-                    # extra parameters to stack (beyond maxNumParams)
+                            reg_temp = getattr(reg, "temp", None)
+                            reg_temp_index = getattr(reg_temp, "index", None) if reg_temp is not None else None
+                            # Only save if that temp is live here (it will be needed after the call)
+                            if (reg_temp_index is not None) and (reg_temp_index in live_here):
+                                if DEBUG_EMIT:
+                                    print(f"[DEBUG emit_colored_code] saving caller-saved {reg} (temp {reg_temp_index}) at call site")
+                                subEmitter.emitStoreToStack(reg)
+                                self.callerSavedRegs[reg] = reg_temp
+                    # write extra params to stack (reverse order)
                     if len(self.functionParams) > self.maxNumParams:
-                        # enumerate in reverse order as BruteRegAlloc did
                         for (i, temp) in enumerate(self.functionParams[self.maxNumParams:][::-1]):
-                            # temp 是 TAC-level Temp 对象
                             subEmitter.emitStoreParamToStack(temp, i)
-                        # emit call
                         subEmitter.emitAsm(instr.toNative(dstRegs, srcRegs))
-                        # restore stack pointer
                         subEmitter.emitRestoreStackPointer(4 * (len(self.functionParams) - self.maxNumParams))
                     else:
-                        # no extra param stack writes
                         subEmitter.emitAsm(instr.toNative(dstRegs, srcRegs))
 
-                    # 清空 functionParams
+                    # 清空参数记录
                     self.functionParams = []
 
-                    # 恢复被保存的 caller-saved 寄存器（除了 a0 返回值寄存器）
+                    # restore saved caller-saved values
                     for reg, temp in list(self.callerSavedRegs.items()):
                         if reg != Riscv.A0:
-                            # 重新绑定 temp -> reg
-                            try:
-                                self.bind(temp, reg)
+                            if temp is not None:
+                                if DEBUG_EMIT:
+                                    print(f"[DEBUG emit_colored_code] restoring caller-saved {reg} from temp {temp.index}")
                                 subEmitter.emitLoadFromStack(reg, temp)
-                            except Exception:
-                                # 绑定失败则打印调试信息但继续
-                                print(f"[WARN emit_colored_code] failed to rebind {temp} to {reg}")
                     self.callerSavedRegs = {}
                     continue
 
-                # --- 普通指令（非 PARAM/CALL）: 转 native 并 emit ---
+                # 普通指令直接 toNative -> emit
                 native = instr.toNative(dstRegs, srcRegs)
-                # 防御性断言：native 必须是 BackendInstr / str
-                from utils.tac.backendinstr import BackendInstr
                 if not isinstance(native, (BackendInstr, str)):
                     raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
                 subEmitter.emitAsm(native)
 
-            # ---- 处理 basic block 的 terminator（如果有） ----
-            # Brute 版本里会在 body 之后显式 allocForLoc(bb.locs[-1]) 来生成 terminator，
-            # 这里我们做相同的事情：把最后一条 loc（若存在且 block 非continuous）也映射并 emit。
+            # ---- terminator（如果需要） ----
             if (not bb.isEmpty()) and (bb.kind is not BlockKind.CONTINUOUS):
                 last_loc = bb.locs[-1]
+                live_here = getattr(last_loc, "liveIn", set())
                 instr = last_loc.instr
-                # print(f"[DEBUG emit_colored_code] emitting terminator instr={instr}, dsts={instr.dsts}, srcs={instr.srcs}, bb_index={index}, label={bb.label}")
 
-                # reuse 与 body 相同的 temp -> reg 映射逻辑
                 srcRegs = []
                 dstRegs = []
                 for s in instr.srcs:
@@ -1092,7 +1082,6 @@ class BruteRegAlloc(RegAlloc):
                         srcRegs.append(r)
                     else:
                         srcRegs.append(s)
-
                 for d in instr.dsts:
                     if isinstance(d, Temp) and d.index >= 0:
                         r = temp2reg.get(d.index, None)
@@ -1102,39 +1091,36 @@ class BruteRegAlloc(RegAlloc):
                     else:
                         dstRegs.append(d)
 
-
-                # Special-case: PARAM
+                # terminator-specials: PARAM / CALL / JMP / COND / RET
                 if getattr(instr, "kind", None) == InstrKind.PARAM:
-                    # handle same as allocForParam: move param into ArgRegs or mark for stack
                     cur_count = len(self.functionParams)
                     if cur_count < self.maxNumParams:
                         targ = Riscv.ArgRegs[cur_count]
-                        if getattr(targ, "occupied", False):
+                        targ_temp = getattr(targ, "temp", None)
+                        targ_temp_index = getattr(targ_temp, "index", None) if targ_temp is not None else None
+                        if getattr(targ, "occupied", False) and (targ_temp_index is not None) and (targ_temp_index in live_here):
+                            if DEBUG_EMIT:
+                                print(f"[DEBUG emit_colored_code] saving argreg {targ} holding temp {targ_temp_index} at loc because it's live_in")
                             subEmitter.emitStoreToStack(targ)
-                            self.callerSavedRegs[targ] = targ.temp
-                            try:
-                                self.unbind(targ.temp)
-                            except Exception:
-                                pass
-                        # srcRegs[0] 已映射为 Reg 或 被映射的物理寄存器
+                            self.callerSavedRegs[targ] = targ_temp
                         subEmitter.emitReg(targ, srcRegs[0])
+                        if getattr(targ, "temp", None) is None and isinstance(instr.srcs[0], Temp):
+                            targ.temp = TAC_Temp(instr.srcs[0].index)
+                            targ.occupied = True
                     self.functionParams.append(instr.srcs[0])
-                    # 不调用 toNative，也不 emitAsm，结束 terminator 处理
                     continue
 
-                # Special-case: CALL
                 if getattr(instr, "kind", None) == InstrKind.CALL:
-                    # save caller-saved
                     for reg in Riscv.CallerSaved:
                         if getattr(reg, "occupied", False):
-                            subEmitter.emitStoreToStack(reg)
-                            self.callerSavedRegs[reg] = reg.temp
-                            try:
-                                self.unbind(reg.temp)
-                            except Exception:
-                                pass
+                            reg_temp = getattr(reg, "temp", None)
+                            reg_temp_index = getattr(reg_temp, "index", None) if reg_temp is not None else None
+                            if (reg_temp_index is not None) and (reg_temp_index in live_here):
+                                if DEBUG_EMIT:
+                                    print(f"[DEBUG emit_colored_code] saving caller-saved {reg} (temp {reg_temp_index}) at call site")
+                                subEmitter.emitStoreToStack(reg)
+                                self.callerSavedRegs[reg] = reg_temp
 
-                    # extra params to stack if any
                     if len(self.functionParams) > self.maxNumParams:
                         for (i, temp) in enumerate(self.functionParams[self.maxNumParams:][::-1]):
                             subEmitter.emitStoreParamToStack(temp, i)
@@ -1144,34 +1130,23 @@ class BruteRegAlloc(RegAlloc):
                         subEmitter.emitAsm(instr.toNative(dstRegs, srcRegs))
 
                     self.functionParams = []
-
-                    # recover caller-saved (not overwriting a0)
                     for reg, temp in list(self.callerSavedRegs.items()):
                         if reg != Riscv.A0:
-                            try:
-                                self.bind(temp, reg)
+                            if temp is not None:
                                 subEmitter.emitLoadFromStack(reg, temp)
-                            except Exception:
-                                print(f"[WARN emit_colored_code] fail rebind {temp} -> {reg}")
+                            else:
+                                print(f"[WARN emit_colored_code] no temp recorded when restoring {reg}")
                     self.callerSavedRegs = {}
                     continue
 
-                # Otherwise: only emit if this instr is actually a branch/jump/ret/other terminator
                 if getattr(instr, "kind", None) in (InstrKind.JMP, InstrKind.COND_JMP, InstrKind.RET):
                     native = instr.toNative(dstRegs, srcRegs)
-                    # defensive check: native should be backendinstr or string
-                    if not isinstance(native, (BackendInstr, str)):
-                        raise RuntimeError("emit_colored_code terminator: native is not BackendInstr/str")
                     subEmitter.emitAsm(native)
                 else:
-                    # 如果最后一条既不是 PARAM/CALL，也不是跳转/返回，说明我们不应该在这里把它当作 terminator。
-                    # 可能是 CFG 构建时把某些指令放在了最后（例如 PARAM）——这种情况已经在上面 special-case 处理过。
-                    # 对于安全起见，打印 warning 并跳过（或根据需要改为 raise）
                     print(f"[WARN emit_colored_code] last_loc is not a terminator (kind={getattr(instr,'kind',None)}). Skipping emit here.")
 
-        # ---- 6. 输出函数 epilogue ----
+        # ---- 6. epilogue ----
         subEmitter.emitFunc()
-
 
     # -------------------------
     # 兼容性方法：绑定 / 解绑定 Temp <-> Reg
