@@ -1,0 +1,913 @@
+[DEBUG emit_colored_code] color mapping (temp -> reg) (no reg.temp prefill):
+  temp 5 -> t0 (temp_field=None, occupied=False)
+  temp 0 -> t2 (temp_field=None, occupied=False)
+  temp -11 -> t2 (temp_field=None, occupied=False)
+  temp -32 -> t3 (temp_field=None, occupied=False)
+  temp -31 -> t3 (temp_field=None, occupied=False)
+  temp -30 -> t3 (temp_field=None, occupied=False)
+  temp -29 -> t3 (temp_field=None, occupied=False)
+  temp -28 -> t3 (temp_field=None, occupied=False)
+  temp -27 -> t3 (temp_field=None, occupied=False)
+  temp -26 -> t3 (temp_field=None, occupied=False)
+  temp -25 -> t3 (temp_field=None, occupied=False)
+  temp -24 -> t3 (temp_field=None, occupied=False)
+  temp -23 -> t3 (temp_field=None, occupied=False)
+  temp -22 -> t3 (temp_field=None, occupied=False)
+  temp -21 -> t3 (temp_field=None, occupied=False)
+  temp -20 -> t3 (temp_field=None, occupied=False)
+  temp -19 -> t3 (temp_field=None, occupied=False)
+  temp -18 -> t3 (temp_field=None, occupied=False)
+  temp -17 -> t3 (temp_field=None, occupied=False)
+  temp -16 -> t3 (temp_field=None, occupied=False)
+  temp -15 -> t3 (temp_field=None, occupied=False)
+  temp -14 -> t3 (temp_field=None, occupied=False)
+  temp -13 -> t3 (temp_field=None, occupied=False)
+  temp -12 -> t3 (temp_field=None, occupied=False)
+  temp -10 -> t3 (temp_field=None, occupied=False)
+  temp -8 -> t3 (temp_field=None, occupied=False)
+  temp -7 -> t3 (temp_field=None, occupied=False)
+  temp -6 -> t3 (temp_field=None, occupied=False)
+  temp 4 -> t0 (temp_field=None, occupied=False)
+  temp 2 -> t1 (temp_field=None, occupied=False)
+  temp 3 -> t0 (temp_field=None, occupied=False)
+  temp 1 -> t0 (temp_field=None, occupied=False)
+  temp 7 -> t0 (temp_field=None, occupied=False)
+  temp 6 -> t0 (temp_field=None, occupied=False)
+  temp 10 -> t0 (temp_field=None, occupied=False)
+  temp 8 -> t1 (temp_field=None, occupied=False)
+  temp 9 -> t0 (temp_field=None, occupied=False)
+  temp 12 -> t0 (temp_field=None, occupied=False)
+  temp 11 -> t0 (temp_field=None, occupied=False)
+[DEBUG emit_colored_code] bb=0 loc_instr=li _T1, 0 liveIn={0, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=None occupied=False
+  t1: temp=None occupied=False
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=sub _T2, _T0, _T1 liveIn={0, 1, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=1 occupied=True
+  t1: temp=None occupied=False
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=seqz _T2, _T2 liveIn={0, 2, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=1 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=li _T3, 1 liveIn={0, 2, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=1 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=sub _T4, _T0, _T3 liveIn={0, 2, 3, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=3 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=seqz _T4, _T4 liveIn={0, 2, 4, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=4 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=or _T5, _T2, _T4 liveIn={0, 2, 4, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=4 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=snez _T5, _T5 liveIn={0, 5, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=5 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=1 loc_instr=mv a0, _T0 liveIn={0}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=5 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=4 loc_instr=li _T6, 1 liveIn={0, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=5 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=4 loc_instr=sub _T7, _T0, _T6 liveIn={0, -11, 6}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=6 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] saving argreg a0 (temp 0) at terminator
+[DEBUG emit_colored_code] bb=6 loc_instr=mv _T8, a0 liveIn={0, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=7 occupied=True
+  t1: temp=2 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=7 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=7 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=6 loc_instr=li _T9, 2 liveIn={0, 8, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=7 occupied=True
+  t1: temp=8 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=7 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=7 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=6 loc_instr=sub _T10, _T0, _T9 liveIn={0, 8, -11, 9}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=9 occupied=True
+  t1: temp=8 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=7 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=7 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] saving caller-saved t1 (temp 8) at terminator call
+[DEBUG emit_colored_code] bb=8 loc_instr=mv _T11, a0 liveIn={8, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=10 occupied=True
+  t1: temp=8 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=10 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=10 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=8 loc_instr=add _T12, _T8, _T11 liveIn={8, 11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=11 occupied=True
+  t1: temp=8 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=10 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=10 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=8 loc_instr=mv a0, _T12 liveIn={12}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=12 occupied=True
+  t1: temp=8 occupied=True
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=10 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=10 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] color mapping (temp -> reg) (no reg.temp prefill):
+  temp 1 -> t0 (temp_field=None, occupied=False)
+  temp 0 -> t0 (temp_field=None, occupied=False)
+  temp -11 -> t1 (temp_field=None, occupied=False)
+  temp -32 -> t2 (temp_field=None, occupied=False)
+  temp -31 -> t2 (temp_field=None, occupied=False)
+  temp -30 -> t2 (temp_field=None, occupied=False)
+  temp -29 -> t2 (temp_field=None, occupied=False)
+  temp -28 -> t2 (temp_field=None, occupied=False)
+  temp -27 -> t2 (temp_field=None, occupied=False)
+  temp -26 -> t2 (temp_field=None, occupied=False)
+  temp -25 -> t2 (temp_field=None, occupied=False)
+  temp -24 -> t2 (temp_field=None, occupied=False)
+  temp -23 -> t2 (temp_field=None, occupied=False)
+  temp -22 -> t2 (temp_field=None, occupied=False)
+  temp -21 -> t2 (temp_field=None, occupied=False)
+  temp -20 -> t2 (temp_field=None, occupied=False)
+  temp -19 -> t2 (temp_field=None, occupied=False)
+  temp -18 -> t2 (temp_field=None, occupied=False)
+  temp -17 -> t2 (temp_field=None, occupied=False)
+  temp -16 -> t2 (temp_field=None, occupied=False)
+  temp -15 -> t2 (temp_field=None, occupied=False)
+  temp -14 -> t2 (temp_field=None, occupied=False)
+  temp -13 -> t2 (temp_field=None, occupied=False)
+  temp -12 -> t2 (temp_field=None, occupied=False)
+  temp -10 -> t2 (temp_field=None, occupied=False)
+  temp -8 -> t2 (temp_field=None, occupied=False)
+  temp -7 -> t2 (temp_field=None, occupied=False)
+  temp -6 -> t2 (temp_field=None, occupied=False)
+  temp 2 -> t0 (temp_field=None, occupied=False)
+[DEBUG emit_colored_code] bb=0 loc_instr=li _T1, 5 liveIn={-11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=None occupied=False
+  t1: temp=None occupied=False
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=None occupied=False
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=None occupied=False
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=0 loc_instr=mv _T0, _T1 liveIn={1, -11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=1 occupied=True
+  t1: temp=None occupied=False
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=None occupied=False
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=None occupied=False
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=2 loc_instr=mv _T2, a0 liveIn={-11}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=0 occupied=True
+  t1: temp=None occupied=False
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+[DEBUG emit_colored_code] bb=2 loc_instr=mv a0, _T2 liveIn={2}
+[DEBUG emit_colored_code] reg states:
+  t0: temp=2 occupied=True
+  t1: temp=None occupied=False
+  t2: temp=None occupied=False
+  t3: temp=None occupied=False
+  t4: temp=None occupied=False
+  t5: temp=None occupied=False
+  t6: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+  s1: temp=None occupied=False
+  s2: temp=None occupied=False
+  s3: temp=None occupied=False
+  s4: temp=None occupied=False
+  s5: temp=None occupied=False
+  s6: temp=None occupied=False
+  s7: temp=None occupied=False
+  s8: temp=None occupied=False
+  s9: temp=None occupied=False
+  s10: temp=None occupied=False
+  s11: temp=None occupied=False
+  a0: temp=0 occupied=True
+  a1: temp=None occupied=False
+  a2: temp=None occupied=False
+  a3: temp=None occupied=False
+  a4: temp=None occupied=False
+  a5: temp=None occupied=False
+  a6: temp=None occupied=False
+  a7: temp=None occupied=False
+    .data
+    
+    .bss
+    
+    .text
+    .global main
+    
+fib:
+    # start of prologue
+    addi sp, sp, -60
+    sw ra, 44(sp)
+    sw fp, 48(sp)
+    addi fp, sp, 60
+    # end of prologue
+    
+    # start of body
+    sw a0, 52(sp)
+    li t0, 0
+    sub t1, a0, t0
+    seqz t1, t1
+    li t0, 1
+    sub t0, a0, t0
+    seqz t0, t0
+    or t0, t1, t0
+    snez t0, t0
+    beq x0, t0, _L1
+    mv a0, a0
+    j fib_exit
+_L1:
+    li t0, 1
+    sub t0, a0, t0
+    sw a0, 52(sp)
+    mv a0, t0
+    call fib
+    mv t1, a0
+    li t0, 2
+    sub t0, a0, t0
+    mv a0, t0
+    sw t1, 56(sp)
+    call fib
+    lw t1, 56(sp)
+    mv t0, a0
+    add t0, t1, t0
+    mv a0, t0
+    j fib_exit
+_L2:
+    # end of body
+    
+fib_exit:
+    # start of epilogue
+    lw ra, 44(sp)
+    lw fp, 48(sp)
+    addi sp, sp, 60
+    # end of epilogue
+    
+    ret
+    
+main:
+    # start of prologue
+    addi sp, sp, -52
+    sw ra, 44(sp)
+    sw fp, 48(sp)
+    addi fp, sp, 52
+    # end of prologue
+    
+    # start of body
+    li t0, 5
+    mv t0, t0
+    mv a0, t0
+    call fib
+    mv t0, a0
+    mv a0, t0
+    j main_exit
+    # end of body
+    
+main_exit:
+    # start of epilogue
+    lw ra, 44(sp)
+    lw fp, 48(sp)
+    addi sp, sp, 52
+    # end of epilogue
+    
+    ret
+    
+
