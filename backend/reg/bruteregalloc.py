@@ -651,11 +651,10 @@ class BruteRegAlloc(RegAlloc):
         x = self.ig.get_alias(m.src_node) if m.src_node is not None else None
         y = self.ig.get_alias(m.dst_node) if m.dst_node is not None else None
         if x is None or y is None:
-            # malformed move，放入 frozen
             self.frozen_moves.add(m)
             return
 
-        # ensure ordering as paper: let u = GetAlias(x), v = GetAlias(y), and pick u precolored if possible
+        # 确保预着色节点作为u
         u = x
         v = y
         if y.precolored:
@@ -663,50 +662,55 @@ class BruteRegAlloc(RegAlloc):
             v = x
 
         if u == v:
-            # already same alias -> coalesced
             self.coalesced_moves.add(m)
             self.add_worklist(u)
             return
 
-        # constrained: if v is precolored or u and v are adjacent
+        # 约束检查：如果v是预着色或u和v相邻
         if v.precolored or (v.temp_index in u.adj):
             self.constrained_moves.add(m)
             self.add_worklist(u)
             self.add_worklist(v)
             return
 
-        # prepare adjacency union
-        adj_u = set(self.ig.adjacent(u))
-        adj_v = set(self.ig.adjacent(v))
-        adj_union = set(adj_u) | set(adj_v)
-        # count significant-degree nodes
+        # 统计与u或v相连的所有significant-degree邻居数量
+        adj_u_nodes = set(self.ig.adjacent(u))  # 返回IGNode对象列表
+        adj_v_nodes = set(self.ig.adjacent(v))  # 返回IGNode对象列表
+        all_neighbors = adj_u_nodes | adj_v_nodes
+        
+        # 统计significant-degree邻居（使用有效度数）
         sig_count = 0
-        for idx in adj_union:
-            nnode = self.ig.get_node(idx)
-            if nnode is not None and nnode.significant:
+        for neighbor in all_neighbors:
+            effective_degree = self.calculate_effective_degree(neighbor)
+            if effective_degree >= self.K:
                 sig_count += 1
 
-        # precolored OK or conservative test
+        # 合并判断
         if u.precolored:
-            # OK(t, u) for all t in Adjacent(v)
+            # 对于预着色节点，使用OK测试
             ok_all = True
             for t in self.ig.adjacent(v):
                 if not self.ig.ok(t, u, self.K):
                     ok_all = False
                     break
+            
+            # 如果significant邻居数 < K，也可以合并
             if ok_all or (sig_count < self.K):
-                # coalesce
                 self.coalesced_moves.add(m)
                 self.combine(u, v)
                 self.add_worklist(u)
             else:
                 self.active_moves.add(m)
         else:
-            # non-precolored: use conservative OR significant-degree improvement
-            # Conservative: check self.ig.conservative(Adjacent(u) ∪ Adjacent(v), K)
-            adj_nodes = set(self.ig.adjacent(u)) | set(self.ig.adjacent(v))
-            adj_nodes = set(self.ig.get_node(i) for i in adj_nodes if self.ig.get_node(i) is not None)
-            if self.ig.conservative(adj_nodes, self.K) or (sig_count < self.K):
+            # 非预着色节点：使用保守测试或significant-degree改进
+            # 保守测试：统计度数>=K的邻居
+            conservative_count = 0
+            for neighbor in all_neighbors:
+                if neighbor.degree() >= self.K:
+                    conservative_count += 1
+            
+            # 论文改进：使用significant-degree或传统保守测试
+            if (conservative_count < self.K) or (sig_count < self.K):
                 self.coalesced_moves.add(m)
                 self.combine(u, v)
                 self.add_worklist(u)
@@ -727,30 +731,39 @@ class BruteRegAlloc(RegAlloc):
             self.freeze_worklist.discard(v)
         if v in self.spill_worklist:
             self.spill_worklist.discard(v)
+        
         # mark coalesced
         self.coalesced_nodes.add(v)
         v.alias = u
+        
         # move moves
         for m in list(v.move_list):
             u.move_list.add(m)
-            # update move node references
             if m.src_node == v:
                 m.src_node = u
             if m.dst_node == v:
                 m.dst_node = u
-        # add edges between u and v's neighbors
+        
+        # 处理边的合并和度数更新
         for t_idx in list(v.adj):
             tnode = self.ig.get_node(t_idx)
             if tnode is None:
                 continue
-            # addEdge(t,u)
+            
+            # 计算t在边被添加前的有效度数
+            old_degree = self.calculate_effective_degree(tnode)
+            
+            # 添加边(t,u)
             self.ig.add_edge(tnode, u)
-            # DecrementDegree(tnode) semantics: if degree drops etc.
-            self.decrement_degree(tnode)
-        # update u's significance
-        u.significant = (u.degree() >= self.K)
-        # if u.degree >= K move it to spillWorklist if necessary
-        if u.degree() >= self.K:
+            
+            # 调用decrement_degree（因为v被移除，t的有效度数减少）
+            self.decrement_degree(tnode, old_degree)
+        
+        # 更新u的significance
+        u.significant = (self.calculate_effective_degree(u) >= self.K)
+        
+        # 如果u度数过高，移到spill列表
+        if self.calculate_effective_degree(u) >= self.K:
             if u in self.freeze_worklist:
                 self.freeze_worklist.discard(u)
             self.spill_worklist.add(u)
