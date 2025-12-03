@@ -491,7 +491,13 @@ class BruteRegAlloc(RegAlloc):
         self.precolored.clear()
         self.initial = set()
 
-        # initial nodes are all non-precolored nodes in ig
+        # 清除之前的标记
+        for idx in self.ig.all_node_indices():
+            node = self.ig.get_node(idx)
+            if node is not None:
+                node._removed_in_simplify = False
+
+        # 收集所有非预着色节点
         for idx in self.ig.all_node_indices():
             node = self.ig.get_node(idx)
             if node.precolored:
@@ -499,8 +505,10 @@ class BruteRegAlloc(RegAlloc):
             else:
                 self.initial.add(node)
 
+        # 根据有效度数分类
         for n in list(self.initial):
-            if n.degree() >= self.K:
+            effective_degree = self.calculate_effective_degree(n)
+            if effective_degree >= self.K:
                 self.spill_worklist.add(n)
             elif self.ig.move_related(n, self.active_moves, self.worklist_moves):
                 self.freeze_worklist.add(n)
@@ -517,11 +525,37 @@ class BruteRegAlloc(RegAlloc):
         """
         n = self.simplify_worklist.pop()
         self.select_stack.append(n)
+        
+        # 🔑 关键修复：为了正确实现论文的语义，我们需要：
+        # 1. 标记节点 n 为"已移除"状态（不参与度数计算）
+        # 2. 对邻居调用 decrement_degree，传入正确的"减少前度数"
+        
+        # 标记节点为已移除（用于度数计算）
+        n._removed_in_simplify = True
+        
         for m in self.ig.adjacent(n):
-            # 如果邻居仍然在某个 worklist 中，需要对其 degree 做更新（paper中的 DecrementDegree）
-            self.decrement_degree(m)
+            # 计算 m 在 n 被移除前的度数
+            old_degree = self.calculate_effective_degree(m)
+            # 调用 decrement_degree，传入减少前的度数
+            self.decrement_degree(m, old_degree)
 
-    def decrement_degree(self, m: IGNode):
+    def calculate_effective_degree(self, node: IGNode) -> int:
+        """
+        计算节点的有效度数，排除已在 select_stack 中的邻居
+        这确保度数计算与论文语义一致
+        """
+        effective_degree = 0
+        for neighbor_idx in node.adj:
+            neighbor = self.ig.get_node(neighbor_idx)
+            if neighbor is not None:
+                # 排除已经在 select_stack 中的节点（即已被 simplify 移除的）
+                if not getattr(neighbor, '_removed_in_simplify', False):
+                    # 排除已合并的节点
+                    if neighbor not in self.coalesced_nodes:
+                        effective_degree += 1
+        return effective_degree
+    
+    def decrement_degree(self, m: IGNode, old_degree: Optional[int] = None):
         """
         论文伪代码
         -------------------
@@ -564,30 +598,24 @@ class BruteRegAlloc(RegAlloc):
             # end
         """
 
-        # --- 实现（修改后） ---
-        old_deg = m.degree()
-
-        # 要求：decrement_degree 应该在 degree 实际减少之后被调用，
-        # 因此 old_deg 表示“调用前的度数”。论文条件是 old_deg == K。
-        if old_deg == self.K:
+        if old_degree is None:
+            # 回退到原来的计算方式（用于兼容性）
+            old_degree = self.calculate_effective_degree(m)
+        
+        # 论文条件：if d = K then（d 是减少前的度数）
+        if old_degree == self.K:
             # 启用 m 及其邻居的 moves
             nodes = set([m]) | set(self.ig.adjacent(m))
             self.enable_moves(nodes)
 
-            # 从 spill_worklist 中移除 m（幂等操作）
+            # 从 spill_worklist 中移除 m
             self.spill_worklist.discard(m)
 
-            # 根据是否与 move 关联，把 m 放入 freeze 或 simplify
+            # 根据是否与 move 关联，把 m 放入相应工作列表
             if self.ig.move_related(m, self.active_moves, self.worklist_moves):
-                # m 与 move 相关 -> freeze 工作集
                 self.freeze_worklist.add(m)
             else:
-                # 否则 -> simplify 工作集
                 self.simplify_worklist.add(m)
-
-        # 备注：你的实现中没有显式的 "degree[m] := degree[m] - 1"，
-        # 这是可以接受的（如果 degree 由 len(adj) 计算，并且在调用此函数之前外部已删除边）。
-        # 但请务必保证调用契约：**只有在实际 degree 减一之后、且恰好从 K 变为 K-1 的那一步，调用 decrement_degree。**
 
     def enable_moves(self, nodes: Set[IGNode]):
         """
