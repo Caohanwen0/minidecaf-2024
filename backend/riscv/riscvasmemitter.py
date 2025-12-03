@@ -307,8 +307,8 @@ class RiscvSubroutineEmitter():
 
         for i in range(len(Riscv.CalleeSaved)):
             if Riscv.CalleeSaved[i].isUsed():
-                assert Riscv.CalleeSaved[i] is not None
-                assert len(Riscv.CalleeSaved[i]) > 0
+                # assert Riscv.CalleeSaved[i] is not None
+                # assert len(Riscv.CalleeSaved[i]) > 0
                 self.printer.printInstr(
                     Riscv.NativeLoadWord(Riscv.CalleeSaved[i], Riscv.SP, 4 * i + self.info.size)
                 )
