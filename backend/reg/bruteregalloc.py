@@ -337,9 +337,9 @@ class BruteRegAlloc(RegAlloc):
                 if self.func is None:
                     raise RuntimeError("rewrite_program requires TACFunc object to be passed to reg_alloc.accept(...). Please change asm.py to call reg_alloc.accept(cfg, info, func).")
                 # perform rewrite: create new temps, insert loads/stores
-                self.dump_current_tac(tag="before_rewrite")
+                # self.dump_current_tac(tag="before_rewrite")
                 self.rewrite_program()
-                self.dump_current_tac(tag="after_rewrite")
+                # self.dump_current_tac(tag="after_rewrite")
                 # After rewrite_program, we must rebuild CFG and run liveness again.
                 # We assume rewrite_program either:
                 #   A) updated self.func.instrSeq in-place and left them available via emitter.selectInstr
@@ -352,9 +352,9 @@ class BruteRegAlloc(RegAlloc):
                 pair = self.emitter.selectInstr(self.func)  # returns (instr_seq, info); selectInstr uses TACFunc
                 # NOTE: emitter.selectInstr expects a TACFunc and returns (seq, SubroutineInfo);
                 # we assume it will update self.info appropriately; if not, we set info above to returned pair[1]
-                print("[DEBUG accept] selected instrs:")
-                for instr in pair[0]:
-                    print("   ", instr)
+                # print("[DEBUG accept] selected instrs:")
+                # for instr in pair[0]:
+                #     print("   ", instr)
                 new_cfg = builder.buildFrom(pair[0])
                 analyzer = LivenessAnalyzer()
                 analyzer.accept(new_cfg)
