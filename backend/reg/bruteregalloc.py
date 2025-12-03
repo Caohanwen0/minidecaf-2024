@@ -631,7 +631,8 @@ class BruteRegAlloc(RegAlloc):
         """
         AddWorkList(u): 如果 u 不是 precolored 且没有 move_related 且 degree < K，则将其移入 simplifyWorklist
         """
-        if (not u.precolored) and (not self.ig.move_related(u, self.active_moves, self.worklist_moves)) and (u.degree() < self.K):
+        effective_degree = self.calculate_effective_degree(u)
+        if (not u.precolored) and (not self.ig.move_related(u, self.active_moves, self.worklist_moves)) and (effective_degree < self.K):
             if u in self.freeze_worklist:
                 self.freeze_worklist.discard(u)
             self.simplify_worklist.add(u)
@@ -793,7 +794,8 @@ class BruteRegAlloc(RegAlloc):
             if m in self.worklist_moves:
                 self.worklist_moves.discard(m)
             self.frozen_moves.add(m)
-            # other node
+            
+            # 找到move的另一个节点
             other = None
             if m.src_node == u:
                 other = m.dst_node
@@ -801,7 +803,10 @@ class BruteRegAlloc(RegAlloc):
                 other = m.src_node
             if other is None:
                 continue
-            if (len(self.ig.node_moves(other, self.active_moves, self.worklist_moves)) == 0) and (other.degree() < self.K):
+                
+            # 使用有效度数进行判断
+            effective_degree = self.calculate_effective_degree(other)
+            if (len(self.ig.node_moves(other, self.active_moves, self.worklist_moves)) == 0) and (effective_degree < self.K):
                 if other in self.freeze_worklist:
                     self.freeze_worklist.discard(other)
                 self.simplify_worklist.add(other)
