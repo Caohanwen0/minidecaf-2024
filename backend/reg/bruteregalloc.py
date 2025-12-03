@@ -393,10 +393,14 @@ class BruteRegAlloc(RegAlloc):
         #     for li, loc in enumerate(bb.allSeq()):
         #         print(f"    loc[{li}]: {loc.instr}  class={loc.instr.__class__.__name__}")
 
-        # 定义固定寄存器节点集合（所有负数 index 对应的 Reg）
-        fixed_regs: Set[int] = set()
-        for reg in Riscv.AllocatableRegs:
-            fixed_regs.add(reg.index)  # 所有 Reg.index 都是负数
+        # 🔑 关键修改：为函数参数添加相互干涉边
+        # 函数参数在函数开始时都是活跃的，因此应该相互干涉
+        for i in range(min(info.numArgs, self.maxNumParams)):
+            for j in range(i + 1, min(info.numArgs, self.maxNumParams)):
+                param_i = ig.add_node(i)
+                param_j = ig.add_node(j)
+                ig.add_edge(param_i, param_j)
+                # 注释：这确保了函数参数不会被分配到同一个寄存器
 
         for bb in graph.nodes:
             live: Set[int] = set(getattr(bb, "liveOut", set()))
