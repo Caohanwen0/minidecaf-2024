@@ -727,7 +727,6 @@ class BruteRegAlloc(RegAlloc):
         - 对 v 的所有邻居 t，addEdge(t,u) 并 DecrementDegree(t)
         - 若 degree[u] >= K 则移动到 spillWorklist
         """
-        # remove v from worklists
         if v in self.freeze_worklist:
             self.freeze_worklist.discard(v)
         if v in self.spill_worklist:
@@ -748,7 +747,7 @@ class BruteRegAlloc(RegAlloc):
         # 处理边的合并和度数更新
         for t_idx in list(v.adj):
             tnode = self.ig.get_node(t_idx)
-            if tnode is None:
+            if tnode is None or tnode in self.coalesced_nodes:
                 continue
             
             # 计算t在边被添加前的有效度数
@@ -760,7 +759,7 @@ class BruteRegAlloc(RegAlloc):
             # 调用decrement_degree（因为v被移除，t的有效度数减少）
             self.decrement_degree(tnode, old_degree)
         
-        # 更新u的significance
+        # 更新u的significance（使用有效度数）
         u.significant = (self.calculate_effective_degree(u) >= self.K)
         
         # 如果u度数过高，移到spill列表
