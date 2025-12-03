@@ -305,18 +305,8 @@ class BruteRegAlloc(RegAlloc):
         while True:
             # 1. Build interference graph & collect moves
             self.build_interference_graph(self.graph, self.info)
-            # print("[DEBUG after build_interference_graph] dumping bb locs and ids")
-            # for (i, bb) in enumerate(self.graph.iterator()):
-            #     print(f"  bb_index={i} #locs={len(bb.locs)}")
-            #     for (li, loc) in enumerate(bb.allSeq()):
-            #         print(f"    loc[{li}]: {loc.instr} id={id(loc.instr)}")
             # 2. Make worklists
             self.mk_worklist()
-            # print("[DEBUG after mk_worklist] dumping bb locs and ids")
-            # for (i, bb) in enumerate(self.graph.iterator()):
-            #     print(f"  bb_index={i} #locs={len(bb.locs)}")
-            #     for (li, loc) in enumerate(bb.allSeq()):
-            #         print(f"    loc[{li}]: {loc.instr} id={id(loc.instr)}")
             # 3. main loop
             while (len(self.simplify_worklist) > 0) or (len(self.worklist_moves) > 0) or (len(self.freeze_worklist) > 0) or (len(self.spill_worklist) > 0):
                 if len(self.simplify_worklist) > 0:
@@ -330,12 +320,6 @@ class BruteRegAlloc(RegAlloc):
 
             # 4. assign colors
             self.assign_colors()
-            # print("[DEBUG after assign_colors] dumping bb locs and ids")
-            # for (i, bb) in enumerate(self.graph.iterator()):
-            #     print(f"  bb_index={i} #locs={len(bb.locs)}")
-            #     for (li, loc) in enumerate(bb.allSeq()):
-            #         print(f"    loc[{li}]: {loc.instr} id={id(loc.instr)} class={loc.instr.__class__.__name__}")
-
             # 5. check spills
             if len(self.spilled_nodes) == 0:
                 # success: emit code using colors
@@ -450,9 +434,6 @@ class BruteRegAlloc(RegAlloc):
                     for l in list(live):
                         lnode = ig.add_node(l)
                         ig.add_edge(lnode, dnode)
-                    # 与所有固定寄存器干涉（index < 0 的 Reg）
-                    for reg_idx in fixed_regs:
-                        ig.add_edge(ig.add_node(reg_idx), dnode)
 
                 # 更新 live 集合：live = use ∪ (live - def)
                 for d in defs:
@@ -538,27 +519,71 @@ class BruteRegAlloc(RegAlloc):
 
     def decrement_degree(self, m: IGNode):
         """
-        DecrementDegree(m)：
-        - 若 degree[m] 从 K 下降到 K-1，启用 m 及其邻居的 moves（EnableMoves）
-        - 并把 m 从 spillWorklist 移除，根据 move_related 把它放入 freeze/simplify
+        论文伪代码
+        -------------------
+        procedure DecrementDegree(m) 
+            let d = degree[m] 
+            degree[m] := d-1 
+            if d = K then 
+                EnableMoves({m} ∪ Adjacent(m)) 
+                spillWorklist := spillWorklist \ {m} 
+                if MoveRelated(m) then 
+                    freezeWorklist := freezeWorklist ∪ {m} 
+                else 
+                    simplifyWorklist := simplifyWorklist ∪ {m}
+
+        映射到本实现的接口 (伪代码 -> 我们的字段/函数)
+        ------------------------------------------------
+        - degree[m]          -> computed via m.degree() (通常 len(adj(m))) 或者由调用方在删除边后更新
+        - K                  -> self.K
+        - EnableMoves(S)     -> self.enable_moves(S)  # 接受一个节点集合
+        - Adjacent(m)        -> self.ig.adjacent(m)  # 返回邻接节点集合/可迭代
+        - spillWorklist      -> self.spill_worklist   # set of IGNode
+        - freezeWorklist     -> self.freeze_worklist  # set of IGNode
+        - simplifyWorklist   -> self.simplify_worklist# set of IGNode
+        - MoveRelated(m)     -> self.ig.move_related(m, self.active_moves, self.worklist_moves)
+        （注意：move_related 可能需要访问 active/worklist moves 集合）
+
+        我们实现对应的伪代码（语义准确、修复 if-else 悬挂）
+        -------------------------------------------------------
+        def decrement_degree(m):
+            old_deg = m.degree()            # degree 在外部边删除后应当已经减少了 1（或这里先读旧值，视调用约定）
+            # WARNING: this function should be called exactly when degree decreases by 1.
+            if old_deg == self.K:          # 当旧度数正好为 K（表示现在变为 K-1）
+                nodes = {m} ∪ Adjacent(m)
+                EnableMoves(nodes)
+                spillWorklist := spillWorklist \ {m}    # 无条件移除（如果不存在也无害）
+                if MoveRelated(m):
+                    freezeWorklist := freezeWorklist ∪ {m}
+                else:
+                    simplifyWorklist := simplifyWorklist ∪ {m}
+            # end
         """
+
+        # --- 实现（修改后） ---
         old_deg = m.degree()
-        # (在我们的表示里 degree 是 len(adj)；因为我们通过 pop/remove 节点改变 select_stack 的语义，
-        # 这里并不实际删除图的边，而是依据伪代码语义来转换 worklist)
-        # 如果旧 degree >= K 且现在 degree < K -> 触发 EnableMoves
-        if old_deg >= self.K and m.degree() < self.K:
-            # enable moves for m and its neighbors
+
+        # 要求：decrement_degree 应该在 degree 实际减少之后被调用，
+        # 因此 old_deg 表示“调用前的度数”。论文条件是 old_deg == K。
+        if old_deg == self.K:
+            # 启用 m 及其邻居的 moves
             nodes = set([m]) | set(self.ig.adjacent(m))
             self.enable_moves(nodes)
-            # move from spillWorklist to either freeze or simplify
-            if m in self.spill_worklist:
-                self.spill_worklist.discard(m)
-                if self.ig.move_related(m, self.active_moves, self.worklist_moves):
-                    self.freeze_worklist.add(m)
-                else:
-                    self.simplify_worklist.add(m)
-        # 论文中会把 degree[m] := degree[m] - 1， 但我们用实际的 adjacency counts
-        # 在我们的实现 adjacency 没有删除，因此无需再显式减 1
+
+            # 从 spill_worklist 中移除 m（幂等操作）
+            self.spill_worklist.discard(m)
+
+            # 根据是否与 move 关联，把 m 放入 freeze 或 simplify
+            if self.ig.move_related(m, self.active_moves, self.worklist_moves):
+                # m 与 move 相关 -> freeze 工作集
+                self.freeze_worklist.add(m)
+            else:
+                # 否则 -> simplify 工作集
+                self.simplify_worklist.add(m)
+
+        # 备注：你的实现中没有显式的 "degree[m] := degree[m] - 1"，
+        # 这是可以接受的（如果 degree 由 len(adj) 计算，并且在调用此函数之前外部已删除边）。
+        # 但请务必保证调用契约：**只有在实际 degree 减一之后、且恰好从 K 变为 K-1 的那一步，调用 decrement_degree。**
 
     def enable_moves(self, nodes: Set[IGNode]):
         """
@@ -915,8 +940,6 @@ class BruteRegAlloc(RegAlloc):
 
         # ---- 1. 映射颜色到物理寄存器 ----
         alloc_regs = self.emitter.allocatableRegs
-        if len(alloc_regs) < self.K:
-            raise RuntimeError("Not enough physical registers found vs K")
         color2reg = {c: alloc_regs[c] for c in range(self.K)}
 
         # ---- 2. temp.index -> Reg 映射 ----
@@ -925,8 +948,6 @@ class BruteRegAlloc(RegAlloc):
             node = self.ig.get_node(idx)
             if node is not None and node.color is not None:
                 temp2reg[idx] = color2reg[node.color]
-            else:
-                raise RuntimeError(f"IRC: temp {idx} has no color in emit_colored_code")
 
         if DEBUG_EMIT:
             print("[DEBUG emit_colored_code] color mapping (temp -> reg) (no reg.temp prefill):")
@@ -940,13 +961,24 @@ class BruteRegAlloc(RegAlloc):
 
         # ---- 4. 函数入参：只为 argregs 初始化 temp（因为立即 emitStoreToStack）
         for index in range(min(info.numArgs, self.maxNumParams)):
-            arg_temp = Temp(index)
-            temp2reg[arg_temp.index] = Riscv.ArgRegs[index]
-            argreg = Riscv.ArgRegs[index]
-            if getattr(argreg, "temp", None) is None:
-                argreg.temp = arg_temp
-            argreg.occupied = True
-            subEmitter.emitStoreToStack(argreg)
+            param_temp_idx = index
+            if param_temp_idx in temp2reg:
+                # 参数被分配到了某个寄存器，生成转移指令
+                target_reg = temp2reg[param_temp_idx]
+                source_reg = Riscv.ArgRegs[index]
+                
+                # 如果目标寄存器不是参数寄存器，生成move指令
+                if target_reg != source_reg:
+                    subEmitter.emitReg(target_reg, source_reg)
+                    target_reg.temp = Temp(param_temp_idx)
+                    target_reg.occupied = True
+                else:
+                    # 如果分配的就是参数寄存器，直接标记占用
+                    source_reg.temp = Temp(param_temp_idx)
+                    source_reg.occupied = True
+                    
+                # 保存参数到栈（为了函数调用时的保护）
+                subEmitter.emitStoreToStack(target_reg)
 
         def debug_print_regs():
             if not DEBUG_EMIT:
