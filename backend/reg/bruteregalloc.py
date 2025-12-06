@@ -17,20 +17,16 @@ from utils.tac.backendinstr import BackendInstr # stage 6
 
 
 """
-Iterated Register Coalescing (IRC) implementation skeleton.
+Iterated Register Coalescing (IRC) implementation.
 
-This file defines all interfaces / data structures required for a full IRC
-implementation (Chaitin/Briggs/George + Iterated Coalescing with significant-degree
-improvement as described in TOPLAS'1996).
-
-Currently methods contain only placeholders and documentation. After you inspect
-this interface I'll implement them incrementally.
+This file implements a complete IRC register allocation algorithm based on 
+TOPLAS'1996: Iterated Register Coalescing with significant-degree improvement.
 
 High-level mapping to paper pseudocode:
-- Main()       -> method: main_allocate() called inside accept()
+- Main()       -> method: accept() (main entry point)
 - Liveness     -> already available in graph via external LivenessAnalyzer
 - Build()      -> build_interference_graph()
-- MkWorklist() -> init_worklists()
+- MkWorklist() -> mk_worklist()
 - Simplify()   -> simplify()
 - Coalesce()   -> coalesce()
 - Freeze()     -> freeze()
@@ -38,37 +34,18 @@ High-level mapping to paper pseudocode:
 - AssignColors()-> assign_colors()
 - RewriteProgram()-> rewrite_program()
 
-We also implement Required helper utilities: AddEdge, Adjacent, NodeMoves, OK, Conservative, Combine, GetAlias, etc.
+We also implement required helper utilities: AddEdge, Adjacent, NodeMoves, 
+OK, Conservative, Combine, GetAlias, etc.
 """
 
-# backend/reg/bruteregalloc.py
 """
-Iterated Register Coalescing 实现（完整）
+Iterated Register Coalescing 完整实现
 - 完整实现了论文 TOPLAS'1996: Iterated Register Coalescing 的数据结构与主流程
 - 包含 significant-degree 改进（当邻居中 significant 节点数 < K 则允许合并）
-- 支持在发生 spill 时 rewrite 程序（RewriteProgram），并在内部重建 CFG + 重新运行 Liveness
+- 支持在发生 spill 时重写程序（RewriteProgram），并在内部重建 CFG + 重新运行活跃性分析
 - 需要 asm.py 将 TACFunc 传入 accept(...)： reg_alloc.accept(cfg, info, func)
-- 需要在 TAC 层新增 LoadFromStack / StoreToStack（或用现有等价实现）；并在 RiscvAsmEmitter 中翻译为 NativeLoadWord/NativeStoreWord
+- 需要在 TAC 层新增 LoadFromStack / StoreToStack 指令类型
 """
-
-# NOTE: 我们将在 rewrite_program 处使用两个新的 TACInstr 类（LoadFromStack / StoreToStack）
-# 你需要在 utils/tac/tacinstr.py 中定义它们，或在这里另外导入已有等价类。
-# TODO: add these two classes to utils/tac/tacinstr.py:
-# class LoadFromStack(TACInstr):
-#     def __init__(self, dst: Temp, slot: int):
-#         super().__init__(InstrKind.SEQ, [dst], [], None)
-#         self.slot = slot
-#     def __str__(self): return "%s = LOAD_STACK %d" % (self.dsts[0], self.slot)
-# class StoreToStack(TACInstr):
-#     def __init__(self, src: Temp, slot: int):
-#         super().__init__(InstrKind.SEQ, [], [src], None)
-#         self.slot = slot
-#     def __str__(self): return "STORE_STACK %s -> %d" % (self.srcs[0], self.slot)
-#
-# And in RiscvAsmEmitter.RiscvInstrSelector you must handle them, e.g.:
-# def visitLoadFromStack(self, instr): self.seq.append(Riscv.NativeLoadWord(instr.dsts[0], Riscv.SP, instr.slot))
-# def visitStoreToStack(self, instr): self.seq.append(Riscv.NativeStoreWord(instr.srcs[0], Riscv.SP, instr.slot))
-
 
 # -----------------------------
 # Helper data structures for IRC
@@ -207,7 +184,10 @@ class InterferenceGraph:
         return len(self.node_moves(node, activeMoves, worklistMoves)) > 0
 
     def ok(self, t: IGNode, r: IGNode, K: int) -> bool:
-        # OK(t, r) in pseudo: degree[t] < K or t in precolored or (t,r) ∈ adjSet
+        """
+        OK测试：判断节点 t 与预着色节点 r 的合并是否安全
+        OK(t, r) 条件: degree[t] < K or t in precolored or (t,r) ∈ adjSet
+        """
         if t.precolored:
             return True
         if t.degree() < K:
@@ -393,7 +373,7 @@ class BruteRegAlloc(RegAlloc):
         #     for li, loc in enumerate(bb.allSeq()):
         #         print(f"    loc[{li}]: {loc.instr}  class={loc.instr.__class__.__name__}")
 
-        # 🔑 关键修改：为函数参数添加相互干涉边
+        # 为函数参数添加相互干涉边
         # 函数参数在函数开始时都是活跃的，因此应该相互干涉
         for i in range(min(info.numArgs, self.maxNumParams)):
             for j in range(i + 1, min(info.numArgs, self.maxNumParams)):
@@ -526,7 +506,7 @@ class BruteRegAlloc(RegAlloc):
         n = self.simplify_worklist.pop()
         self.select_stack.append(n)
         
-        # 🔑 关键修复：为了正确实现论文的语义，我们需要：
+        # 我们需要：
         # 1. 标记节点 n 为"已移除"状态（不参与度数计算）
         # 2. 对邻居调用 decrement_degree，传入正确的"减少前度数"
         
@@ -582,7 +562,6 @@ class BruteRegAlloc(RegAlloc):
         - MoveRelated(m)     -> self.ig.move_related(m, self.active_moves, self.worklist_moves)
         （注意：move_related 可能需要访问 active/worklist moves 集合）
 
-        我们实现对应的伪代码（语义准确、修复 if-else 悬挂）
         -------------------------------------------------------
         def decrement_degree(m):
             old_deg = m.degree()            # degree 在外部边删除后应当已经减少了 1（或这里先读旧值，视调用约定）
@@ -1141,6 +1120,7 @@ class BruteRegAlloc(RegAlloc):
                     continue
 
                 # Normal instruction: set dstRegs' .temp before emitting (we already did in previous iteration sometimes)
+                # Normal instruction: set dstRegs' .temp before emitting (we already did in previous iteration sometimes)
                 for (i, d) in enumerate(instr.dsts):
                     if isinstance(d, Temp) and d.index >= 0:
                         preg = dstRegs[i]
@@ -1150,6 +1130,17 @@ class BruteRegAlloc(RegAlloc):
                 native = instr.toNative(dstRegs, srcRegs)
                 if not isinstance(native, (BackendInstr, str)):
                     raise RuntimeError("emit_colored_code: native is not BackendInstr or str")
+
+                # Minimum fix: 过滤掉冗余的move指令 (src == dst)
+                if isinstance(native, str) and native.strip().startswith("mv "):
+                    parts = native.strip().split()
+                    if len(parts) >= 3:
+                        dst_reg = parts[1].rstrip(',')
+                        src_reg = parts[2]
+                        if dst_reg == src_reg:
+                            # 跳过冗余的move指令 (mv reg, reg)
+                            continue
+
                 subEmitter.emitAsm(native)
 
             # terminator processing (same as body logic but uses last_loc.liveIn)
@@ -1232,6 +1223,17 @@ class BruteRegAlloc(RegAlloc):
 
                 if getattr(instr, "kind", None) in (InstrKind.JMP, InstrKind.COND_JMP, InstrKind.RET):
                     native = instr.toNative(dstRegs, srcRegs)
+                    
+                    # Minimum fix: 过滤掉冗余的move指令 (src == dst)
+                    if isinstance(native, str) and native.strip().startswith("mv "):
+                        parts = native.strip().split()
+                        if len(parts) >= 3:
+                            dst_reg = parts[1].rstrip(',')
+                            src_reg = parts[2]
+                            if dst_reg == src_reg:
+                                # 跳过冗余的move指令 (mv reg, reg)
+                                continue
+                    
                     subEmitter.emitAsm(native)
                 else:
                     if DEBUG_EMIT:
@@ -1429,7 +1431,7 @@ class BruteRegAlloc(RegAlloc):
         raise NotImplementedError("allocRegFor not used in IRC path. Use emit_colored_code instead.")
 
 
-    def dump_current_tac(self, tag: Optional[str] = None) -> None:
+    def dump_current_tac(self, tag: Optional[str] = None) -> None: # DEBUG function
         """
         将当前 self.func 的 TAC 打印到 stdout，带可选 tag（例如 'before_rewrite'）。
         方便在终端观察当前 TAC 状态。
